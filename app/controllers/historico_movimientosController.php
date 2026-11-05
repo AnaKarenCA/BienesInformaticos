@@ -4,15 +4,20 @@ class historico_movimientosController extends InventoryController implements Con
 {
   public function index()
   {
-    $this->requirePermission('movimientos-consultar');
-    $this->setTitle('Histórico de movimientos');
+    $this->moduleUnavailable();
     $filtros = [
       'q' => trim((string) ($_GET['q'] ?? '')),
       'tipo' => trim((string) ($_GET['tipo'] ?? '')),
       'desde' => trim((string) ($_GET['desde'] ?? '')),
       'hasta' => trim((string) ($_GET['hasta'] ?? '')),
     ];
-    $movimientos = ResguardoModel::historico($filtros);
+    $requestedPage = max(1, (int) ($_GET['page'] ?? 1));
+    $total = 0;
+    $initial = RecordPagination::normalizePage($requestedPage, 0);
+    $movimientos = ResguardoModel::historico($filtros, RecordPagination::PER_PAGE, $initial['offset'], $total);
+    $pagination = RecordPagination::normalizePage($requestedPage, $total);
+    if ($pagination['offset'] !== $initial['offset']) $movimientos = ResguardoModel::historico($filtros, RecordPagination::PER_PAGE, $pagination['offset']);
+    $pagination['links'] = RecordPagination::links($pagination['page'], $pagination['pages']);
     foreach ($movimientos as &$movimiento) {
       $movimiento['resumen_cambio'] = $this->resumenCambio($movimiento);
       $movimiento['tipo_etiqueta'] = $this->etiquetaTipo((string) $movimiento['tipo_movimiento']);
@@ -22,20 +27,20 @@ class historico_movimientosController extends InventoryController implements Con
     foreach ($tipos as &$tipo) $tipo['etiqueta'] = $this->etiquetaTipo((string) $tipo['tipo_movimiento']);
     unset($tipo);
     $this->renderInventory('index', [
-      'movimientos' => $movimientos, 'total_movimientos' => count($movimientos), 'filtros' => $filtros,
-      'tipos' => $tipos
+      'movimientos' => $movimientos, 'total_movimientos' => $total, 'filtros' => $filtros,
+      'tipos' => $tipos, 'pagination' => $pagination
     ]);
   }
 
   public function detalle($id = null)
   {
-    $this->requirePermission('movimientos-consultar');
-    $movimiento = ResguardoModel::movimientoPorId((int) $id);
-    if (!$movimiento) { Flasher::error('El movimiento solicitado no existe.'); Redirect::to('historico-movimientos'); }
-    $movimiento['resumen_cambio'] = $this->resumenCambio($movimiento);
-    $movimiento['tipo_etiqueta'] = $this->etiquetaTipo((string) $movimiento['tipo_movimiento']);
-    $this->setTitle('Detalle del movimiento');
-    $this->renderInventory('detalle', ['movimiento' => $movimiento]);
+    $this->moduleUnavailable();
+  }
+
+  private function moduleUnavailable(): void
+  {
+    http_response_code(404);
+    exit('Página no encontrada.');
   }
 
   private function etiquetaTipo(string $tipo): string

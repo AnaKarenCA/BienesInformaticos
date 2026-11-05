@@ -13,12 +13,31 @@ class ResguardanteModel extends Model
     return parent::query($sql . ' ORDER BY r.apellido_paterno, r.nombre', $params) ?: [];
   }
 
+  /** Personas distintas con al menos una custodia vigente de un bien activo. */
+  public static function contarVigentesConBienActivo(): int
+  {
+    $rows = parent::query("SELECT COUNT(DISTINCT rg.id_resguardante) AS total
+      FROM resguardo rg
+      INNER JOIN bien b ON b.id_bien = rg.id_bien AND b.activo = 1
+      INNER JOIN resguardante r ON r.id_resguardante = rg.id_resguardante AND r.activo = 1
+      WHERE rg.activo = 1") ?: [];
+    return (int) ($rows[0]['total'] ?? 0);
+  }
+
   public static function listar(string $busqueda = ''): array
   {
     $sql = "SELECT r.*, ua.codigo_ua AS unidad_codigo_ua, ua.nombre AS unidad_nombre,
       CONCAT_WS(' ', r.nombre, r.apellido_paterno, NULLIF(r.apellido_materno, '')) AS nombre_completo,
-      (SELECT COUNT(*) FROM resguardo rg WHERE rg.id_resguardante = r.id_resguardante AND rg.activo = 1) AS bienes_vigentes
-      FROM resguardante r LEFT JOIN unidad_administrativa ua ON ua.id_unidad = r.id_unidad WHERE 1=1";
+      COALESCE(custodias.bienes_vigentes, 0) AS bienes_vigentes
+      FROM resguardante r
+      LEFT JOIN unidad_administrativa ua ON ua.id_unidad = r.id_unidad
+      LEFT JOIN (
+        SELECT id_resguardante, COUNT(*) AS bienes_vigentes
+        FROM resguardo
+        WHERE activo = 1
+        GROUP BY id_resguardante
+      ) custodias ON custodias.id_resguardante = r.id_resguardante
+      WHERE 1=1";
     $params = [];
     if ($busqueda !== '') {
       $like = '%' . trim($busqueda) . '%';
@@ -47,6 +66,27 @@ class ResguardanteModel extends Model
     }
     $limite = max(1, min($limite, 20));
     return parent::query($sql . " ORDER BY r.apellido_paterno, r.nombre LIMIT {$limite}", $params) ?: [];
+  }
+
+  /** Búsqueda predictiva para asignación inicial de bienes, ordenada por relevancia. */
+  public static function buscarActivosParaRegistro(string $busqueda, int $limite = 3): array
+  {
+    $busqueda = trim($busqueda);
+    if ($busqueda === '') return [];
+    $like = '%' . $busqueda . '%';
+    $prefix = $busqueda . '%';
+    $sql = "SELECT r.id_resguardante, r.id_unidad, r.csp, r.nombre, r.apellido_paterno, r.apellido_materno,
+      CONCAT_WS(' ', r.nombre, r.apellido_paterno, NULLIF(r.apellido_materno, '')) AS nombre_completo,
+      ua.nombre AS unidad_nombre, ua.codigo_ua AS unidad_codigo
+      FROM resguardante r INNER JOIN unidad_administrativa ua ON ua.id_unidad = r.id_unidad
+      WHERE r.activo = 1 AND (r.csp LIKE :q OR r.nombre LIKE :q2 OR r.apellido_paterno LIKE :q3 OR r.apellido_materno LIKE :q4 OR CONCAT_WS(' ', r.nombre, r.apellido_paterno, NULLIF(r.apellido_materno, '')) LIKE :q5)
+      ORDER BY CASE
+        WHEN r.csp = :exact THEN 0
+        WHEN r.csp LIKE :csp_prefix THEN 1
+        WHEN r.nombre LIKE :nombre_prefix OR r.apellido_paterno LIKE :paterno_prefix OR r.apellido_materno LIKE :materno_prefix THEN 2
+        ELSE 3 END, r.apellido_paterno, r.nombre
+      LIMIT {$limite}";
+    return parent::query($sql, ['q' => $like, 'q2' => $like, 'q3' => $like, 'q4' => $like, 'q5' => $like, 'exact' => $busqueda, 'csp_prefix' => $prefix, 'nombre_prefix' => $prefix, 'paterno_prefix' => $prefix, 'materno_prefix' => $prefix]) ?: [];
   }
 
   public static function porId(int $id): array
@@ -193,6 +233,10 @@ class ResguardanteModel extends Model
       $stmt = $pdo->prepare('UPDATE resguardante SET activo = 0 WHERE id_resguardante = ? AND activo = 1');
       $stmt->execute([$anteriorId]);
       if ($stmt->rowCount() !== 1) throw new Exception('No se pudo desactivar el resguardante anterior.');
+      $actor = is_array($usuario) && !empty($usuario['id']) ? ['id' => (int) $usuario['id'], 'snapshot' => trim((string) ($usuario['nombre'] ?? $usuario['username'] ?? '')) ?: null] : null;
+      $evento = ['accion' => 'DEACTIVATE', 'modulo' => 'resguardos', 'tabla_seccion' => 'resguardante', 'id_registro' => (string) $anteriorId, 'operation_id' => 'resguardante-bulk-' . $anteriorId . '-' . substr(bin2hex(random_bytes(4)), 0, 8), 'observaciones' => 'Resguardante desactivado después de reasignar todas sus custodias.', 'valores_antes' => ['activo' => 1], 'valores_despues' => ['activo' => 0]];
+      if ($actor) $evento['_usuario_actor'] = $actor;
+      AuditLogger::record($evento, $pdo);
       if ($conexionPropia) $pdo->commit();
       else $pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
       return count($asignaciones);

@@ -5,9 +5,11 @@ class identificarController extends InventoryController implements ControllerInt
   public function index()
   {
     $this->requirePermission('bienes-consultar');
+    $canViewGoods = $this->hasPermission('bienes-consultar');
     $consulta = trim((string) ($_GET['q'] ?? ''));
     $errorQr = '';
     $qrLegado = false;
+    $qrBien = null;
 
     // El lector entrega su contenido por separado: nunca se usa una URL QR como búsqueda libre.
     $contenidoQr = trim((string) ($_GET['qr'] ?? ''));
@@ -17,10 +19,15 @@ class identificarController extends InventoryController implements ControllerInt
         catch (Throwable $e) { $idQr = null; }
         if ($idQr !== null) {
           if (BienModel::existe($idQr)) {
-            Redirect::to('bienes/detalle/' . $idQr);
-            return;
+            if ($canViewGoods) {
+              Redirect::to('bienes/detalle/' . $idQr);
+              return;
+            }
+            $qrBien = BienModel::porId($idQr);
+            $consulta = trim((string) ($qrBien['clave_interna'] ?? ''));
+          } else {
+            $errorQr = 'El código escaneado no corresponde a un bien registrado.';
           }
-          $errorQr = 'El código escaneado no corresponde a un bien registrado.';
         } else {
           $errorQr = 'Este código QR no pertenece al sistema de Bienes Informáticos.';
         }
@@ -29,22 +36,26 @@ class identificarController extends InventoryController implements ControllerInt
         $consulta = $contenidoQr;
         $idQr = BienModel::idPorIdentificadorExactoSeguro($contenidoQr);
         if ($idQr !== null) {
-          Redirect::to('bienes/detalle/' . $idQr);
-          return;
+          if ($canViewGoods) {
+            Redirect::to('bienes/detalle/' . $idQr);
+            return;
+          }
+          $qrBien = BienModel::porId($idQr);
+        } else {
+          $errorQr = 'El código escaneado no corresponde a un bien registrado.';
         }
-        $errorQr = 'El código escaneado no corresponde a un bien registrado.';
       } else {
         $errorQr = 'El código escaneado no corresponde a un bien registrado.';
       }
     }
 
-    $coincidencias = $consulta !== '' ? BienModel::identificarCoincidencias($consulta) : [];
-    if ($qrLegado && $coincidencias) {
+    $coincidencias = $qrBien ? [$qrBien] : ($consulta !== '' ? BienModel::identificarCoincidencias($consulta) : []);
+    if ($qrLegado && $coincidencias && !$qrBien) {
       $errorQr = 'El código QR requiere confirmación. Selecciona el bien correcto en los resultados.';
     }
     if ($consulta !== '' && mb_strlen($consulta, 'UTF-8') >= 3) {
       $idExacto = BienModel::idPorIdentificadorExactoSeguro($consulta);
-      if ($idExacto !== null) {
+      if ($idExacto !== null && $canViewGoods) {
         Redirect::to('bienes/detalle/' . $idExacto);
         return;
       }

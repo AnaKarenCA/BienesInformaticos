@@ -1,0 +1,43 @@
+{"kind":"deck","id":"pr/yy1pml","name":"Deck"}
+{"kind":"layout","id":"ly/14nyl8ry","editable":false,"name":"Master","type":"master"}
+{"kind":"layout","id":"ly/n2pk7uhk","editable":false,"name":"Title Slide","type":"title","placeholders":[{"name":"title","type":"title"},{"name":"subtitle","type":"subtitle"}]}
+{"kind":"layout","id":"ly/p4nal4jm","editable":false,"name":"Section Header","type":"sectionHeader","placeholders":[{"name":"title","type":"title"}]}
+{"kind":"layout","id":"ly/m1gj6toz","editable":false,"name":"Title and Body","type":"tx","placeholders":[{"name":"title","type":"title"},{"name":"body","type":"body"}]}
+{"kind":"layout","id":"ly/dcbexgvq","editable":false,"name":"Title and Two Column","type":"twoColTx","placeholders":[{"name":"title","type":"title"},{"name":"Left column","type":"body"},{"name":"Right column","type":"body"}]}
+{"kind":"layout","id":"ly/5gjadgra","editable":false,"name":"Title and One Column","type":"tx","placeholders":[{"name":"title","type":"title"},{"name":"body","type":"body"}]}
+{"kind":"layout","id":"ly/7al0jqdc","editable":false,"name":"Blank","type":"blank"}
+{"kind":"slide","id":"sl/x9mhs4","slideIndex":0,"layout":{"id":"ly/7al0jqdc","name":"Blank"},"title":"Área de","textShapes":15,"backgroundColor":"rgba(255,255,255,1)"}
+{"kind":"shape","id":"sh/t4nmhg36","slideIndex":0,"position":{"left":0,"top":0,"width":360,"height":720},"geometry":"rect","fillColor":"#0D542B","lineWidth":0}
+{"kind":"shape","id":"sh/6hw36l4f","slideIndex":0,"position":{"left":22,"top":28,"width":316,"height":664},"geometry":"rect","fillColor":"#FFFFFF","lineWidth":0}
+{"kind":"shape","id":"sh/ri54fql0","slideIndex":0,"position":{"left":75,"top":67,"width":210,"height":50},"geometry":"roundRect","fillColor":"#CAD5E2","lineWidth":0}
+{"kind":"textbox","id":"sh/4fel4bm9","slideIndex":0,"position":{"left":75,"top":76,"width":210,"height":35},"text":"Área de\nparticipación","geometry":"rect","lineWidth":0,"style":{"fontSize":17,"typeface":"Aptos","color":"#45556C","bold":true,"alignment":"left"}}
+{"kind":"shape","id":"sh/5gnmdgnu","slideIndex":0,"position":{"left":52,"top":170,"width":256,"height":66},"geometry":"roundRect","fillColor":"#FFFFFF","lineColor":"#0D542B","lineWidth":1}
+{"kind":"textbox","id":"sh/idc3214j","slideIndex":0,"position":{"left":62,"top":183,"width":236,"height":46},"text":"Secretaría de\nCultura y Turismo","geometry":"rect","lineWidth":0,"style":{"fontSize":16,"typeface":"Aptos","color":"#1D293D","alignment":"left"}}
+{"kind":"shape","id":"sh/je54b654","slideIndex":0,"position":{"left":178,"top":236,"width":2,"height":56},"geometry":"rect","fillColor":"#0D542B","lineWidth":0}
+{"kind":"shape","id":"sh/oby5gfmt","slideIndex":0,"position":{"left":170,"top":281,"width":18,"height":12},"geometry":"triangle","fillColor":"#0D542B","lineWidth":0}
+{"kind":"shape","id":"sh/pc7mp03e","slideIndex":0,"position":{"left":52,"top":292,"width":256,"height":86},"geometry":"roundRect","fillColor":"#FFFFFF","lineColor":"#0D542B","lineWidth":1}
+{"kind":"textbox","id":"sh/h47u5s7i","slideIndex":0,"position":{"left":62,"top":305,"width":236,"height":66},"text":"Unidad de Información,\nPlaneación, Programación\ny Evaluación (UIPPE)","geometry":"rect","lineWidth":0,"style":{"fontSize":14,"typeface":"Aptos","color":"#1D293D","alignment":"left"}}
+{"kind":"shape","id":"sh/g3etwn6x","slideIndex":0,"position":{"left":178,"top":378,"width":2,"height":56},"geometry":"rect","fillColor":"#0D542B","lineWidth":0}
+{"kind":"shape","id":"sh/v25c3ipc","slideIndex":0,"position":{"left":170,"top":423,"width":18,"height":12},"geometry":"triangle","fillColor":"#0D542B","lineWidth":0}
+{"kind":"shape","id":"sh/u1wbuxor","slideIndex":0,"position":{"left":52,"top":434,"width":256,"height":86},"geometry":"roundRect","fillColor":"#CAD5E2","lineColor":"#0D542B","lineWidth":1}
+{"kind":"textbox","id":"sh/t0nu1s7m","slideIndex":0,"position":{"left":62,"top":447,"width":236,"height":66},"text":"Departamento de\nTecnologías de la\nInformación","geometry":"rect","lineWidth":0,"style":{"fontSize":16,"typeface":"Aptos","color":"#1D293D","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/8zetsn61","slideIndex":0,"position":{"left":405,"top":51,"width":650,"height":60},"text":"Antecedentes","geometry":"rect","lineWidth":0,"style":{"fontSize":44,"typeface":"Aptos","color":"#0D542B","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/7y5czipg","slideIndex":0,"position":{"left":378,"top":137,"width":250,"height":28},"text":"Institución receptora","geometry":"rect","lineWidth":0,"style":{"fontSize":18,"typeface":"Aptos","color":"#45556C","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/6xwbqdov","slideIndex":0,"position":{"left":378,"top":173,"width":780,"height":54},"text":"Centro Cultural Mexiquense - Secretaría de Cultura y Turismo\nToluca, Estado de México","geometry":"rect","lineWidth":0,"style":{"fontSize":17,"typeface":"Aptos","color":"#45556C","alignment":"left"}}
+{"kind":"textbox","id":"sh/dwrudcnq","slideIndex":0,"position":{"left":378,"top":260,"width":470,"height":28},"text":"Funciones relacionadas con el proyecto","geometry":"rect","lineWidth":0,"style":{"fontSize":18,"typeface":"Aptos","color":"#45556C","bold":true,"alignment":"left"}}
+{"kind":"shape","id":"sh/svyd4765","slideIndex":0,"position":{"left":441,"top":302,"width":70,"height":70},"geometry":"rect","fillColor":"#F1F5F9","lineColor":"#0D542B","lineWidth":1}
+{"kind":"textbox","id":"sh/cz6x0veh","slideIndex":0,"position":{"left":386,"top":388,"width":180,"height":44},"text":"Administración del\ninventario","geometry":"rect","lineWidth":0,"style":{"fontSize":15,"typeface":"Aptos","color":"#45556C","alignment":"left"}}
+{"kind":"shape","id":"sh/d0ze90v2","slideIndex":0,"position":{"left":620,"top":302,"width":70,"height":70},"geometry":"rect","fillColor":"#F1F5F9","lineColor":"#0D542B","lineWidth":1}
+{"kind":"textbox","id":"sh/qdovylwb","slideIndex":0,"position":{"left":565,"top":388,"width":180,"height":44},"text":"Soporte y mantenimiento\nde equipos","geometry":"rect","lineWidth":0,"style":{"fontSize":15,"typeface":"Aptos","color":"#45556C","alignment":"left"}}
+{"kind":"shape","id":"sh/byxw7qdw","slideIndex":0,"position":{"left":799,"top":302,"width":70,"height":70},"geometry":"rect","fillColor":"#F1F5F9","lineColor":"#0D542B","lineWidth":1}
+{"kind":"textbox","id":"sh/ob6dwbe5","slideIndex":0,"position":{"left":744,"top":388,"width":180,"height":44},"text":"Registro de usuarios\ny bienes","geometry":"rect","lineWidth":0,"style":{"fontSize":15,"typeface":"Aptos","color":"#45556C","alignment":"left"}}
+{"kind":"shape","id":"sh/pcfe5gvq","slideIndex":0,"position":{"left":978,"top":302,"width":70,"height":70},"geometry":"rect","fillColor":"#F1F5F9","lineColor":"#0D542B","lineWidth":1}
+{"kind":"textbox","id":"sh/29ovu1wf","slideIndex":0,"position":{"left":923,"top":388,"width":180,"height":44},"text":"Control de inventario\ny resguardos","geometry":"rect","lineWidth":0,"style":{"fontSize":15,"typeface":"Aptos","color":"#45556C","alignment":"left"}}
+{"kind":"shape","id":"sh/3axw36dk","slideIndex":0,"position":{"left":549,"top":322,"width":1,"height":116},"geometry":"rect","fillColor":"#CAD5E2","lineWidth":0}
+{"kind":"shape","id":"sh/g7mdsbe9","slideIndex":0,"position":{"left":728,"top":322,"width":1,"height":116},"geometry":"rect","fillColor":"#CAD5E2","lineWidth":0}
+{"kind":"shape","id":"sh/18fe1wvu","slideIndex":0,"position":{"left":907,"top":322,"width":1,"height":116},"geometry":"rect","fillColor":"#CAD5E2","lineWidth":0}
+{"kind":"textbox","id":"sh/j2dwb6hg","slideIndex":0,"position":{"left":378,"top":484,"width":320,"height":28},"text":"Necesidad identificada","geometry":"rect","lineWidth":0,"style":{"fontSize":18,"typeface":"Aptos","color":"#45556C","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/i14f21gv","slideIndex":0,"position":{"left":378,"top":523,"width":785,"height":52},"text":"Mejorar la identificación, ubicación y seguimiento de los bienes informáticos mediante información centralizada y actualizada.","geometry":"rect","lineWidth":0,"style":{"fontSize":17,"typeface":"Aptos","color":"#45556C","alignment":"left"}}
+{"kind":"shape","id":"sh/54vedwzm","slideIndex":0,"position":{"left":378,"top":659,"width":785,"height":26},"geometry":"rect","fillColor":"#0D542B","lineWidth":0}
+{"kind":"textbox","id":"sh/43mx4ry1","slideIndex":0,"position":{"left":378,"top":646,"width":780,"height":22},"text":"Sistema de Identificación y Gestión Interna del Área de Tecnologías de la Información","geometry":"rect","lineWidth":0,"style":{"fontSize":13,"typeface":"Aptos","color":"#45556C","alignment":"left"}}
+{"kind":"notes","id":"nt/x9mhs4","slideIndex":0,"text":""}

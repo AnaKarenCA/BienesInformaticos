@@ -1,61 +1,21 @@
 {% include 'includes/admin/inventory-top.twig' %}
 <header class="bi-list-heading mb-4">
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-    <div>
-      <h1 class="h3 bi-title mb-1">Resguardos</h1>
-      <p class="text-muted mb-0">Consulta los servidores públicos, sus bienes asignados y el resguardo vigente.</p>
-    </div>
-    <div class="d-flex align-items-center gap-2">
-      <span class="badge text-bg-light border px-3 py-2 fs-6 fw-semibold" id="resguardosTotalBadge" data-resguardo-count>
-        {{ resguardantes|length }} {{ resguardantes|length == 1 ? 'resguardante' : 'resguardantes' }}
-      </span>
-    </div>
+    <div><h1 class="h3 bi-title mb-0">Resguardos</h1></div>
+    <span class="badge text-bg-light border px-3 py-2 fs-6 fw-semibold" id="resguardosTotalBadge" data-resguardo-count>{{ resguardantes|length }} {{ resguardantes|length == 1 ? 'custodia' : 'custodias' }}</span>
   </div>
 </header>
-
+{% if resguardante_seleccionado|default([]) %}<div class="resguardos-context d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status"><strong>Custodias de {{ (resguardante_seleccionado.nombre ~ ' ' ~ resguardante_seleccionado.apellido_paterno ~ ' ' ~ resguardante_seleccionado.apellido_materno)|trim|title }} · CSP {{ resguardante_seleccionado.csp }}</strong><a class="btn btn-sm btn-outline-secondary" href="{{ get_base_url() }}resguardos">Quitar filtro</a></div>{% endif %}
 <div class="bi-list-controls bi-list-controls--filters mb-4">
   <form class="bi-list-filter-form" method="get" id="resguardosFiltros" action="{{ get_base_url() }}resguardos" role="search">
-    <div class="catalog-global-search position-relative">
-      <label class="visually-hidden" for="buscarResguardos">Buscar por CSP, nombre o unidad administrativa</label>
-      <input class="form-control ps-4"
-             type="search"
-             id="buscarResguardos"
-             name="q"
-             value="{{ filtros.q|default('') }}"
-             placeholder="Buscar por CSP, nombre o unidad administrativa..."
-             autocomplete="off">
-      <i class="fa-solid fa-magnifying-glass position-absolute text-muted"
-         style="left: .85rem; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: .88rem;"
-         aria-hidden="true"></i>
-    </div>
-    <div class="bi-list-filter-select d-flex align-items-center gap-2">
-      <label class="form-label mb-0 text-muted small text-nowrap fw-semibold" for="filtroEstadoResguardos">Estado:</label>
-      <select class="form-select" id="filtroEstadoResguardos" name="estado" aria-label="Filtrar por estado del resguardante">
-        <option value="1" {{ filtros.estado == '1' ? 'selected' : '' }}>Activos</option>
-        <option value="0" {{ filtros.estado == '0' ? 'selected' : '' }}>Inactivos</option>
-        <option value="" {{ filtros.estado == '' ? 'selected' : '' }}>Todos</option>
-      </select>
+    {% if filtros.id_resguardante|default(0) > 0 %}<input type="hidden" name="id_resguardante" value="{{ filtros.id_resguardante }}">{% endif %}
+    <div class="row g-2 align-items-end">
+      <div class="col-lg-7"><label class="form-label visually-hidden" for="buscarResguardos">Buscar custodia</label><input class="form-control" type="search" id="buscarResguardos" name="q" value="{{ filtros.q|default('') }}" placeholder="Buscar por bien, clave, inventario, CSP o resguardante..." autocomplete="off"></div>
+      <div class="col-lg-2"><label class="form-label small" for="filtroUnidad">Unidad Administrativa</label><select class="form-select" id="filtroUnidad" name="unidad"><option value="">Todas</option>{% for unidad in unidades_filtro %}<option value="{{ unidad.id_unidad }}" {% if filtros.unidad == unidad.id_unidad %}selected{% endif %}>{{ unidad.codigo_ua|default('') }} {{ unidad.nombre }}</option>{% endfor %}</select></div>
+      <div class="col-lg-2"><label class="form-label small" for="filtroEstadoResguardos">Estado del resguardo</label><select class="form-select" id="filtroEstadoResguardos" name="estado"><option value="1" {{ filtros.estado == '1' ? 'selected' : '' }}>Vigente</option><option value="0" {{ filtros.estado == '0' ? 'selected' : '' }}>Cerrado / histórico</option><option value="" {{ filtros.estado == '' ? 'selected' : '' }}>Todos</option></select></div>
+      <div class="col-lg-1 d-grid"><a class="btn btn-outline-secondary" href="{{ get_base_url() }}resguardos" data-clear-resguardos title="Limpiar filtros">Limpiar</a></div>
     </div>
   </form>
 </div>
-
-<div class="card shadow-sm border-0">
-  <div class="table-responsive">
-    <table class="table align-middle mb-0 bi-resguardos-table" id="tablaResguardos" aria-label="Listado de resguardos por servidor público">
-      <thead>
-        <tr>
-          <th scope="col" style="min-width: 220px;">Resguardante</th>
-          <th scope="col" style="min-width: 250px;">Unidad administrativa</th>
-          <th scope="col" style="min-width: 130px;">Bienes bajo resguardo</th>
-          <th scope="col" style="min-width: 130px;">Última asignación</th>
-          <th scope="col" style="min-width: 110px;">Estado</th>
-          <th scope="col" class="text-end" style="min-width: 140px;">Acciones</th>
-        </tr>
-      </thead>
-      <tbody id="resguardosResultados" data-resguardo-list>
-        {% include 'views/resguardos/_resguardo-rows.twig' %}
-      </tbody>
-    </table>
-  </div>
-</div>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table align-middle mb-0 bi-resguardos-table" id="tablaResguardos" aria-label="Custodias de bienes"><thead><tr><th>Bien</th><th>Resguardante actual</th><th>UA</th><th>Fecha de asignación</th><th>Estado del resguardo</th><th class="text-end">Acciones</th></tr></thead><tbody id="resguardosResultados" data-resguardo-list>{% include 'views/resguardos/_resguardo-rows.twig' %}</tbody></table></div></div><div id="resguardosPaginacion">{% include 'includes/components/record-pagination.twig' with {pagination: pagination} %}</div>
 {% include 'includes/admin/inventory-bottom.twig' %}

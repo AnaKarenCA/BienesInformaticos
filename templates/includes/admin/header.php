@@ -43,6 +43,9 @@
 
   <!-- Estilos personalizados deben ir en main.css o abajo de esta línea -->
   <link href="<?php echo CSS . 'main.css?v=' . get_asset_version(); ?>" rel="stylesheet">
+  <!-- Navegación compartida: el layout heredado debe usar las mismas reglas
+       del sidebar y flyouts que las vistas Twig. -->
+  <link href="<?php echo CSS . 'system-ui.css?v=' . get_asset_version(); ?>" rel="stylesheet">
   
   <!-- Estilos registrados manualmente -->
   <?php echo load_styles(); ?>

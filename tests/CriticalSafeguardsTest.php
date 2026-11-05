@@ -30,6 +30,24 @@ $_SESSION['csrf_token'] = ['token' => str_repeat('a', 64), 'expiration' => time(
 $assert(!Csrf::validate(str_repeat('a', 64)), 'CSRF: un token vencido debe rechazarse.');
 $assert($_SESSION['csrf_token']['token'] !== str_repeat('a', 64), 'CSRF: al detectar expiración debe rotarse el token de sesión.');
 
+// CSRF aislado para Unidades Administrativas: simula 30/90/120 minutos sin
+// esperar tiempo real y comprueba que no rota el token global de otras tabs.
+$_SESSION = [];
+$globalToken = (new Csrf())->get_token();
+$unitToken = Csrf::scopedToken('catalogos-unidad', 7200);
+$assert(Csrf::validateScoped('catalogos-unidad', $unitToken, 7200), 'CSRF Unidades: token recién emitido debe aceptarse.');
+$_SESSION['csrf_scoped_tokens']['catalogos-unidad']['expiration'] = time() + (30 * 60);
+$assert(Csrf::validateScoped('catalogos-unidad', $unitToken, 7200), 'CSRF Unidades: debe aceptarse tras 30 minutos simulados.');
+$_SESSION['csrf_scoped_tokens']['catalogos-unidad']['expiration'] = time() + (90 * 60);
+$assert(Csrf::validateScoped('catalogos-unidad', $unitToken, 7200), 'CSRF Unidades: debe aceptarse tras 90 minutos simulados.');
+$assert(!Csrf::validateScoped('catalogos-unidad', str_repeat('f', 64), 7200), 'CSRF Unidades: un token incorrecto debe rechazarse.');
+$beforeRefreshGlobal = $_SESSION['csrf_token']['token'];
+$renewedUnitToken = Csrf::refreshScoped('catalogos-unidad', 7200);
+$assert($renewedUnitToken === $unitToken, 'CSRF Unidades: la renovación debe conservar el token para no invalidar otra pestaña abierta.');
+$assert($_SESSION['csrf_token']['token'] === $beforeRefreshGlobal && $beforeRefreshGlobal === $globalToken, 'CSRF Unidades: renovar el formulario no debe invalidar el token global de otra pestaña.');
+$_SESSION['csrf_scoped_tokens']['catalogos-unidad']['expiration'] = time() - 1;
+$assert(!Csrf::validateScoped('catalogos-unidad', $renewedUnitToken, 7200), 'CSRF Unidades: debe rechazar un token vencido tras 120 minutos simulados.');
+
 // Prueba D a nivel de la política central, sin conexión a base de datos.
 // Reflection evita cargar un rol real y prueba exclusivamente can().
 if (!class_exists('Model', false)) {
@@ -61,6 +79,57 @@ $assert(str_contains($controller, '$pdo->rollBack()') && str_contains($controlle
 $assert(str_contains($model, '?PDO $pdo = null') && str_contains($model, 'requiere una transacción activa'), 'Atomicidad: el modelo debe poder participar en una transacción coordinada activa.');
 $assert(str_contains($controller, 'TraspasoModel::detalle($id,$pdo)') && str_contains($documentService, 'TraspasoModel::detalle($traspasoId, $pdo)'), 'Atomicidad: las lecturas del expediente nuevo deben usar la misma transacción.');
 $assert(!str_contains($userModel, "=== 'developer' || in_array('admin-access'"), 'Roles: la matriz no debe conceder acceso global automático a developer.');
+
+// Regresión del autocomplete de unidades: PDO nativo no debe reutilizar el
+// mismo placeholder nombrado en las dos ramas LIKE y el endpoint debe
+// conservar una respuesta JSON controlada ante errores.
+$catalogoModel = file_get_contents($root . '/app/models/CatalogoModel.php');
+$catalogosController = file_get_contents($root . '/app/controllers/catalogosController.php');
+$catalogosJs = file_get_contents($root . '/assets/js/catalogos.js');
+$assert(str_contains($catalogoModel, ':patron_codigo') && str_contains($catalogoModel, ':patron_nombre'), 'Autocomplete: código y nombre deben usar parámetros PDO distintos.');
+$assert(!str_contains($catalogoModel, 'u.codigo_ua LIKE :patron ESCAPE') && !str_contains($catalogoModel, 'u.nombre LIKE :patron ESCAPE'), 'Autocomplete: no debe reutilizar el placeholder :patron.');
+$assert(str_contains($catalogosController, "'code' => 'search_error'") && str_contains($catalogosController, 'http_response_code(500)'), 'Autocomplete: los errores de consulta deben responder JSON HTTP 500.');
+$assert(str_contains($catalogosJs, 'response.status === 401') && str_contains($catalogosJs, 'response.status === 403') && str_contains($catalogosJs, 'response.status >= 500'), 'Autocomplete: el frontend debe distinguir estados HTTP de la búsqueda.');
+
+// Regresión del cambio de estado de Unidades: sólo POST y sólo el CSRF
+// aislado del catálogo; el GET heredado no debe modificar datos.
+$unidadesView = file_get_contents($root . '/templates/views/catalogos/unidades-adminView.twig');
+$assert(str_contains($unidadesView, 'method="post" action="{{ get_base_url() }}catalogos/cambiar_estado/unidad/'), 'Estado UA: el control debe enviar POST.');
+$assert(!str_contains($unidadesView, 'href="{{ get_base_url() }}catalogos/cambiar_estado/unidad/'), 'Estado UA: la vista no debe conservar un enlace GET que modifique datos.');
+$assert(str_contains($unidadesView, 'name="csrf" value="{{ csrf_unidad }}"'), 'Estado UA: el formulario debe usar el token aislado de Unidades.');
+$assert(str_contains($catalogosController, "Csrf::validateScoped('catalogos-unidad', \$_POST['csrf'] ?? '', 7200)"), 'Estado UA: debe validar el CSRF aislado de dos horas.');
+$assert(str_contains($catalogosController, "REQUEST_METHOD'] ?? 'GET') !== 'POST'"), 'Estado UA: las solicitudes GET antiguas no deben ejecutar el cambio.');
+
+// Regresión de notificaciones persistentes de alta/edición de Unidades: el
+// backend prepara un único flash antes del reload y devuelve confirmación
+// explícita de operación/persistencia para que el frontend no recargue ante
+// una respuesta incompleta o de error.
+$assert(str_contains($catalogosController, 'Flasher::success($mensajeUnidad)'), 'Notificaciones UA: alta/edición debe preparar un flash institucional antes de recargar.');
+$assert(str_contains($catalogosController, "'operation' => \$tipo === 'unidad'") && str_contains($catalogosController, "'estado_confirmado' => true"), 'Notificaciones UA: JSON debe incluir operación y estado confirmado.');
+$assert(str_contains($catalogosController, "'code' => 'session_expired'") && str_contains($catalogosController, "'code' => 'forbidden'"), 'Notificaciones UA: sesión y permiso deben tener respuestas JSON diferenciadas.');
+$assert(str_contains($catalogosJs, 'payload.estado_confirmado !== true') && str_contains($catalogosJs, 'payload.code === \'forbidden\''), 'Notificaciones UA: frontend sólo debe recargar con persistencia confirmada y mostrar permiso específico.');
+
+// Regresión del listado de Traspasos: filtros automáticos, consulta segura y
+// protección contra respuestas AJAX obsoletas.
+$traspasosModel = file_get_contents($root . '/app/models/TraspasoModel.php');
+$traspasosController = file_get_contents($root . '/app/controllers/traspasosController.php');
+$traspasosView = file_get_contents($root . '/templates/views/traspasos/indexView.twig');
+$traspasosListJs = file_get_contents($root . '/assets/js/traspasos-list.js');
+$assert(str_contains($traspasosModel, ':q_folio') && str_contains($traspasosModel, ':q_destino_nombre_persona') && str_contains($traspasosModel, 'LIKE :{$key}_nombre') && str_contains($traspasosModel, 'LIKE :{$key}_codigo'), 'Traspasos: las ramas LIKE deben usar placeholders únicos.');
+$assert(!str_contains($traspasosModel, 'LIKE :q OR') && !str_contains($traspasosModel, 'LIKE :unidad_origen)') && !str_contains($traspasosModel, 'LIKE :resguardante_destino)'), 'Traspasos: no debe reutilizar placeholders nombrados en OR.');
+$assert(str_contains($traspasosController, "'format'] ?? '') === 'json'") && str_contains($traspasosController, "'total' => \$total"), 'Traspasos: el listado AJAX debe devolver total y resultados filtrados.');
+$assert(!str_contains($traspasosView, 'Aplicar filtros') && str_contains($traspasosView, 'data-transfer-more') && str_contains($traspasosView, 'data-quick-state'), 'Traspasos: no debe existir Aplicar filtros y deben existir panel/tab de filtros.');
+$assert(str_contains($traspasosListJs, 'AbortController') && str_contains($traspasosListJs, 'setTimeout(refresh, 350)') && str_contains($traspasosListJs, 'history.replaceState'), 'Traspasos: filtros automáticos deben usar debounce, cancelar respuestas obsoletas y sincronizar URL.');
+
+// Regresión del formulario de creación: sólo resguardantes con custodia
+// vigente, atributos de bienes separados y observaciones dentro de la misma
+// transacción de alta.
+$traspasosModel = file_get_contents($root . '/app/models/TraspasoModel.php');
+$crearView = file_get_contents($root . '/templates/views/traspasos/crearView.twig');
+$crearJs = file_get_contents($root . '/assets/js/traspasos.js');
+$assert(str_contains($traspasosModel, 'JOIN resguardo rg ON rg.id_resguardante=r.id_resguardante AND rg.activo=1') && str_contains($traspasosModel, 'JOIN bien b ON b.id_bien=rg.id_bien AND b.activo=1'), 'Crear traspaso: resguardantes debe limitarse a bienes con custodia vigente.');
+$assert(str_contains($crearView, 'Clave interna') && str_contains($crearView, 'Inventario') && str_contains($crearView, 'Serie') && str_contains($crearView, 'Marca') && str_contains($crearView, 'Modelo') && !str_contains($crearView, 'Ubicación destino</th>'), 'Crear traspaso: la tabla de bienes debe separar atributos y no mostrar ubicación en esa etapa.');
+$assert(str_contains($crearJs, 'data-destination-goods') && str_contains($crearJs, 'observaciones_bien[') && str_contains($traspasosModel, 'UPDATE bien SET observaciones=?'), 'Crear traspaso: ubicación y observaciones por bien deben capturarse y persistirse en la operación.');
 
 if ($failures) {
   fwrite(STDERR, "FALLÓ CriticalSafeguardsTest\n- " . implode("\n- ", $failures) . "\n");

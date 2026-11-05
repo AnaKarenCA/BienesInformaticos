@@ -1480,6 +1480,7 @@ function bee_obj_default_config()
 			'bee_name'      => get_bee_name(),
 			'bee_version'   => get_bee_version(),
 			'csrf'          => CSRF_TOKEN,
+			'tabToken'      => class_exists('BeeTabSession') ? BeeTabSession::currentToken() : null,
 			'url'           => URL,
 			'cur_page'      => CUR_PAGE,
 			'is_local'      => IS_LOCAL,

@@ -1,8 +1,7 @@
 {% include 'includes/admin/inventory-top.twig' %}
 <div class="bi-identify-view">
 <header class="bi-identify-heading mb-4">
-  <h1 class="h3 bi-title mb-1">Identificar bien</h1>
-  <p class="text-muted mb-0">Escanea el código QR del bien o búscalo con uno de sus identificadores.</p>
+  <h1 class="h3 bi-title mb-0">Identificar bien</h1>
 </header>
 
 <section class="card shadow-sm border-0 mb-4 bi-identify-card" aria-labelledby="scanHeading">
@@ -80,9 +79,9 @@
               <span><small>Número de serie</small><strong>{{ item.numero_serie|default('—') }}</strong></span>
             </div>
           </div>
-          <a class="btn btn-outline-primary flex-shrink-0" href="{{ get_base_url() }}bienes/detalle/{{ item.id_bien }}" aria-label="Ver información de {{ item.nombre_bien|e }}" title="Ver información">
+          {% if can_view_goods|default(false) %}<a class="btn btn-outline-primary flex-shrink-0" href="{{ get_base_url() }}bienes/detalle/{{ item.id_bien }}" aria-label="Ver información de {{ item.nombre_bien|e }}" title="Ver información">
             <svg class="bi-identify-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" /></svg><span>Ver información</span>
-          </a>
+          </a>{% endif %}
         </article>
       {% endfor %}
     </div>

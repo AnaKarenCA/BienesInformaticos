@@ -100,10 +100,72 @@
 .transfer-detail #autorizacion-externa,
 .transfer-detail #documentos-expediente,
 .transfer-detail [id^="documento-"] { scroll-margin-top: 1.25rem; }
+.transfer-detail .transfer-office-intro { color: #64748b; font-size: .9rem; }
+.transfer-detail .transfer-office-layout { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(16rem, 1fr); gap: 1.25rem; align-items: start; }
+.transfer-detail .transfer-office-document { min-width: 0; }
+.transfer-detail .transfer-office-help { margin: 0 0 1rem; color: #475569; font-size: .875rem; line-height: 1.5; }
+.transfer-detail .transfer-office-subtitle { margin: 0 0 .5rem; color: #0f172a; font-size: .95rem; font-weight: 700; }
+.transfer-detail .transfer-office-file { padding: 1rem 1.1rem; }
+.transfer-detail .transfer-office-file__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding-bottom: .85rem; border-bottom: 1px solid #e2e8f0; }
+.transfer-detail .transfer-office-file__lead { color: #64748b; font-size: .8rem; }
+.transfer-detail .transfer-office-file__body { padding-top: 1rem; }
+.transfer-detail .transfer-office-file__name { display: block; overflow-wrap: anywhere; }
+.transfer-detail .transfer-office-field-label { display: block; margin-bottom: .15rem; color: #64748b; font-size: .75rem; font-weight: 700; }
+.transfer-detail .transfer-office-state { display: inline-flex; align-items: center; gap: .35rem; flex: 0 0 auto; padding: .3rem .6rem; border: 1px solid transparent; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.transfer-detail .transfer-office-state--validado { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
+.transfer-detail .transfer-office-state--rechazado { color: #991b1b; border-color: #fecaca; background: #fef2f2; }
+.transfer-detail .transfer-office-state--pendiente { color: #92400e; border-color: #fde68a; background: #fffbeb; }
+.transfer-detail .transfer-office-state--sin_oficio { color: #475569; border-color: #cbd5e1; background: #f8fafc; }
+.transfer-detail .transfer-office-file__metadata { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 1rem 0 0; }
+.transfer-detail .transfer-office-file__metadata > div { min-width: 0; padding: .55rem .65rem; border-left: 2px solid #e2e8f0; }
+.transfer-detail .transfer-office-file__metadata dt { color: #64748b; font-size: .72rem; font-weight: 700; }
+.transfer-detail .transfer-office-file__metadata dd { margin: .2rem 0 0; color: #0f172a; font-size: .85rem; overflow-wrap: anywhere; }
+.transfer-detail .transfer-office-file__actions { margin-top: 1rem; }
+.transfer-detail .transfer-office-empty { display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; border: 1px dashed #cbd5e1; border-radius: .55rem; color: #475569; background: #f8fafc; }
+.transfer-detail .transfer-office-empty > i { margin-top: .15rem; color: #64748b; font-size: 1.35rem; }
+.transfer-detail .transfer-office-empty p { display: grid; gap: .2rem; }
+.transfer-detail .transfer-office-empty strong { color: #334155; }
+.transfer-detail .transfer-office-update { margin-bottom: 1rem; padding: 0; border: 1px solid #e2e8f0; border-radius: .65rem; background: #f8fafc; }
+.transfer-detail .transfer-office-update .transfer-office-subtitle { color: #7f1d1d; }
+.transfer-detail .transfer-office-update__summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1rem; color: #7f1d1d; cursor: pointer; font-weight: 700; list-style: none; }
+.transfer-detail .transfer-office-update__summary::-webkit-details-marker { display: none; }
+.transfer-detail .transfer-office-update__summary::after { content: none; }
+.transfer-detail .transfer-office-update[open] .transfer-office-update__summary { border-bottom: 1px solid #e2e8f0; }
+.transfer-detail .transfer-office-update[open] .transfer-office-update__summary::after { content: none; }
+.transfer-detail .transfer-office-update__summary small { margin-left: auto; color: #64748b; font-size: .75rem; font-weight: 500; }
+.transfer-detail .transfer-office-update__body { padding: 1rem; }
+.transfer-detail .transfer-office-update--priority { border-color: #fecaca; background: #fff7f7; }
+.transfer-detail .transfer-office-update--priority .transfer-office-update__summary { color: #991b1b; }
+.transfer-detail .transfer-validation-status { height: auto; padding: 1rem; border: 1px solid #e2e8f0; border-radius: .65rem; background: #f8fafc; }
+.transfer-detail .transfer-validation-status .badge { display: inline-flex; align-items: center; min-height: 1.9rem; padding: .35rem .65rem; font-weight: 700; }
+.transfer-detail .transfer-office-decision { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; }
+.transfer-detail .transfer-office-decision h4 { margin: 0 0 .35rem; color: #0f172a; font-size: .9rem; font-weight: 700; }
+.transfer-detail .transfer-office-decision p { margin: 0; color: #475569; font-size: .82rem; line-height: 1.45; }
+.transfer-detail .transfer-office-decision__actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .8rem; }
+.transfer-detail .transfer-office-decision__actions > form, .transfer-detail .transfer-office-decision__actions > .transfer-reject-control { flex: 1 1 9rem; min-width: 0; margin: 0; }
+.transfer-detail .transfer-office-action { width: 100%; min-height: 2.45rem; white-space: normal; }
+.transfer-detail .transfer-office-decision__actions .transfer-reject-control > summary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 2.45rem; padding: .45rem .8rem; list-style: none; cursor: pointer; }
+.transfer-detail .transfer-office-decision__actions .transfer-reject-control > summary::-webkit-details-marker { display: none; }
+.transfer-detail .transfer-office-decision__actions .transfer-reject-control[open] { flex-basis: 100%; }
+.transfer-detail .transfer-office-decision__actions .transfer-reject-control form { max-width: none; }
+.transfer-detail .transfer-office-reject { color: #991b1b !important; border-color: #fca5a5 !important; background: #fff !important; }
+.transfer-detail .transfer-office-reject:hover, .transfer-detail .transfer-office-reject:focus-visible { color: #7f1d1d !important; border-color: #ef4444 !important; background: #fef2f2 !important; }
+.transfer-detail .transfer-office-approve { color: #fff !important; border-color: #7f1d1d !important; background: #800000 !important; }
+.transfer-detail .transfer-office-approve:hover, .transfer-detail .transfer-office-approve:focus-visible { color: #fff !important; border-color: #5e0006 !important; background: #5e0006 !important; }
+.transfer-detail .transfer-office-checklist { margin-top: 1.25rem; padding: .85rem 1rem; border-left: .25rem solid #ae873d; border-radius: .35rem; color: #334155; background: #fffbeb; font-size: .85rem; }
+.transfer-detail .transfer-office-checklist ul { margin: .45rem 0 0 1.1rem; padding: 0; }
+.transfer-detail .transfer-office-checklist li + li { margin-top: .2rem; }
 .transfer-detail .transfer-evidence { margin-top: 1rem; padding: 1rem; border-top: 1px solid #d4d4d4; background: #fafafa; }
 .transfer-detail .transfer-evidence summary { cursor: pointer; font-weight: 600; }
 .transfer-action-notice { position: fixed; z-index: 1080; top: 1rem; right: 1rem; width: min(34rem, calc(100vw - 2rem)); box-shadow: 0 .35rem 1.25rem rgba(0, 0, 0, .2); }
+.transfer-context-highlight { animation: transfer-context-highlight 1.8s ease-out; }
+@keyframes transfer-context-highlight { 0%, 100% { outline: 0 solid transparent; outline-offset: 0; } 15% { outline: 3px solid rgba(138, 28, 28, .55); outline-offset: 3px; box-shadow: 0 0 0 .25rem rgba(138, 28, 28, .12); } 70% { outline: 3px solid rgba(138, 28, 28, .28); outline-offset: 3px; box-shadow: 0 0 0 .25rem rgba(138, 28, 28, .06); } }
+@media (prefers-reduced-motion: reduce) { .transfer-context-highlight { animation-duration: .01s; } }
 .transfer-detail .transfer-timeline { position: relative; padding-left: 1.3rem; }
+.transfer-detail .transfer-history-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.transfer-detail .transfer-history-sort { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
+.transfer-detail .transfer-history-sort label { margin: 0; color: #475569; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.transfer-detail .transfer-history-sort select { width: auto; min-width: 12.5rem; }
 .transfer-detail .transfer-timeline::before { position: absolute; top: .6rem; bottom: .6rem; left: .32rem; width: 2px; background: #d7d7d7; content: ''; }
 .transfer-detail .transfer-timeline__event { position: relative; padding: 0 0 1.25rem .5rem; overflow-wrap: anywhere; }
 .transfer-detail .transfer-timeline__event[hidden] { display: none; }
@@ -118,6 +180,15 @@
   .transfer-detail .transfer-actions .btn {
     flex: 1 1 8rem;
   }
+}
+
+@media (max-width: 767.98px) {
+  .transfer-detail .transfer-office-layout { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-office-file__header { flex-direction: column; }
+  .transfer-detail .transfer-office-file__metadata { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-office-update__summary { align-items: flex-start; flex-wrap: wrap; }
+  .transfer-detail .transfer-office-update__summary small { flex-basis: 100%; margin-left: 0; }
+  .transfer-detail .transfer-office-decision__actions { display: grid; grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -156,6 +227,9 @@
 .transfer-detail .transfer-file-heading__name { color: #64748b; font-size: .8125rem; }
 .transfer-detail .transfer-document-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; width: min(100%, 31rem); }
 .transfer-detail .transfer-document-actions form { display: contents; margin: 0; }
+.transfer-detail .transfer-document-actions .transfer-inline-editor { margin: 0; }
+.transfer-detail .transfer-document-actions .transfer-inline-editor > summary { width: 100%; }
+.transfer-detail .transfer-document-actions .transfer-inline-editor[open] { grid-column: 1 / -1; }
 .transfer-detail .transfer-document-card--v2 .btn { min-height: 2.25rem; padding: .45rem .65rem; color: #2563eb !important; border-color: #bfdbfe !important; border-width: 1px !important; border-radius: .5rem; background: #eff6ff !important; font-size: .8125rem; font-weight: 600; }
 .transfer-detail .transfer-document-card--v2 .btn:hover, .transfer-detail .transfer-document-card--v2 .btn:focus-visible { color: #1d4ed8 !important; border-color: #93c5fd !important; background: #dbeafe !important; }
 .transfer-detail .transfer-evidence-pill { display: inline-flex; align-items: center; gap: .3rem; flex: 0 0 auto; width: fit-content; padding: .25rem .55rem; border: 1px solid transparent; border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
@@ -174,9 +248,13 @@
 .transfer-detail .transfer-evidence__meta, .transfer-detail .transfer-evidence__review { margin: .45rem 0 0; color: #64748b; font-size: .8125rem; overflow-wrap: anywhere; }
 .transfer-detail .transfer-evidence__review--valid { color: #15803d; }
 .transfer-detail .transfer-evidence__review--rejected { color: #b91c1c; }
+.transfer-detail .transfer-evidence__review--rejected { display: grid; gap: .2rem; padding: .65rem .75rem; border-left: .2rem solid #b91c1c; background: #fff5f5; }
+.transfer-detail .transfer-evidence__review--rejected small { color: #7f1d1d; }
 .transfer-detail .transfer-file-unavailable { display: block; margin: .45rem 0 0; color: #b91c1c; font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
 .transfer-detail .transfer-evidence .transfer-document-actions { margin-top: .75rem; }
 .transfer-detail .transfer-evidence-upload { display: inline-flex; align-items: center; gap: .5rem; margin-top: .75rem; }
+.transfer-detail .transfer-evidence-reupload { display: grid; gap: .2rem; margin-top: .8rem; padding-top: .7rem; border-top: 1px solid #e2e8f0; }
+.transfer-detail .transfer-evidence-reupload > strong { color: #334155; font-size: .8rem; }
 .transfer-detail .transfer-reject-control { margin-top: .75rem; }
 .transfer-detail .transfer-reject-control form { max-width: 31rem; }
 .transfer-detail .transfer-evidence-history { margin-top: .85rem; border-top: 1px solid #e2e8f0; padding-top: .75rem; }
@@ -186,6 +264,8 @@
 .transfer-detail .transfer-evidence-history__item small { color: #64748b; font-size: .75rem; }
 .transfer-detail .transfer-evidence-history__actions { grid-column: 1 / -1; display: flex; gap: .75rem; font-size: .8125rem; }
 .transfer-detail .transfer-evidence-history__actions a { color: #2563eb; }
+.transfer-detail .transfer-evidence-history__reason { display: block; margin-top: .2rem; color: #7f1d1d; overflow-wrap: anywhere; }
+.transfer-detail .transfer-evidence-rejected-notice { display: grid; gap: .15rem; margin: .75rem 0; padding: .65rem .75rem; border-left: .2rem solid #b91c1c; color: #7f1d1d; background: #fff5f5; font-size: .82rem; }
 
 @media (max-width: 767.98px) {
   .transfer-detail .transfer-document-file { align-items: stretch; flex-direction: column; }
@@ -284,6 +364,74 @@
 @media (max-width: 767.98px) { .transfer-page .transfer-document-card__header { grid-template-columns: 1fr; } .transfer-page .transfer-document-card__states { align-items: flex-start; flex-direction: row; flex-wrap: wrap; } .transfer-page .transfer-document-actions { width: 100%; } }
 @media (max-width: 575.98px) { .transfer-page .transfer-document-incident > header { flex-direction: column; } .transfer-page .transfer-document-incident__grid { grid-template-columns: 1fr; } .transfer-page .transfer-document-card__context span { padding-right: 0; border-right: 0; } }
 
+/* Tarjetas documentales compactas: la evidencia vigente es la acción principal. */
+.transfer-detail .transfer-document-card--v2 { display: flex; flex-direction: column; gap: .55rem; padding: .8rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__header { min-height: 0; padding-bottom: .55rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__context { margin-bottom: .2rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__meta { margin-top: .15rem; font-size: .73rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-file--base { padding: .45rem 0 .35rem; border-bottom: 1px solid #e5e7eb; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-file--validated { margin: 0; padding: .55rem .65rem; border: 1px solid #c7e2cc; border-radius: .55rem; background: rgba(255,255,255,.72); }
+.transfer-detail .transfer-document-card--v2 .transfer-document-file--validated .transfer-document-actions { margin-top: .5rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence { margin-top: .35rem; padding: .7rem; border: 1px solid #c6d1dc; border-radius: .6rem; background: #fff; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence__header { align-items: center; gap: .5rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence__header h4 { display: flex; align-items: center; gap: .3rem; margin: 0; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence__header p { margin: .15rem 0 0; font-size: .76rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence__meta { margin: .35rem 0 0; font-size: .72rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-reupload { margin-top: .45rem; padding-top: .55rem; border-top: 1px solid #edf0f3; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-reupload > strong { display: block; margin-bottom: .3rem; color: #374151; font-size: .78rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .5rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence .transfer-document-actions { margin-top: .55rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-actions .btn,
+.transfer-detail .transfer-document-card--v2 .transfer-reject-trigger { min-height: 2.2rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-reject-trigger { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; width: 100%; margin-top: .45rem; color: #991b1b; border: 1px solid #fca5a5; background: #fff; }
+.transfer-detail .transfer-document-card--v2 .transfer-reject-trigger:hover,
+.transfer-detail .transfer-document-card--v2 .transfer-reject-trigger:focus-visible { color: #7f1d1d; border-color: #ef4444; background: #fef2f2; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history { margin-top: .55rem; padding-top: .5rem; border-top: 1px solid #edf0f3; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history > summary { color: #6b7280; font-size: .76rem; font-weight: 700; }
+.transfer-detail .transfer-document-card--v2 .transfer-state-help--evidence { width: 1.25rem; height: 1.25rem; padding: 0; border: 1px solid currentColor; border-radius: 50%; color: #64748b; background: transparent; font-size: .7rem; line-height: 1; }
+.transfer-detail .transfer-evidence-reject-modal .modal-content { border: 1px solid #e2e8f0; border-radius: .7rem; }
+.transfer-detail .transfer-evidence-reject-modal .modal-body { padding-top: .85rem; padding-bottom: .85rem; }
+.transfer-detail .transfer-evidence-reject-modal .modal-footer { display: flex; justify-content: flex-end; gap: .5rem; }
+.transfer-detail .transfer-evidence-reject-modal .modal-footer .btn { min-height: 2.35rem; }
+
+@media (max-width: 575.98px) {
+  .transfer-detail .transfer-document-card--v2 .transfer-document-actions { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-evidence__header { align-items: flex-start; flex-direction: column; }
+  .transfer-detail .transfer-evidence__header .transfer-evidence-pill { align-self: flex-start; }
+  .transfer-detail .transfer-evidence-reject-modal .modal-footer { align-items: stretch; flex-direction: column; }
+}
+
+/* Ajuste definitivo de densidad y decisiones de evidencia. */
+.transfer-detail .transfer-document-grid { align-items: start; grid-auto-rows: auto; }
+.transfer-detail .transfer-document-grid > .transfer-document-card--v2 { height: auto; min-height: 0; align-self: start; }
+.transfer-detail .transfer-document-card--pendiente .transfer-document-file--base .transfer-document-actions { display: none; }
+.transfer-detail .transfer-document-card--pendiente .transfer-evidence { margin-top: .2rem; }
+.transfer-detail .transfer-document-card--pendiente .transfer-evidence-current-link { display: block; max-width: 100%; margin-top: .2rem; overflow-wrap: anywhere; color: #475569; font-size: .76rem; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.transfer-detail .transfer-document-card--pendiente .transfer-evidence-current-link:hover,
+.transfer-detail .transfer-document-card--pendiente .transfer-evidence-current-link:focus-visible { color: #8a1c1c; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__context span:nth-child(2) { display: none; }
+.transfer-detail .transfer-evidence-decision-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin-top: .55rem; }
+.transfer-detail .transfer-evidence-decision-actions form { display: contents; }
+.transfer-detail .transfer-evidence-decision-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; width: 100%; min-height: 2.35rem; margin: 0; }
+.transfer-detail .transfer-evidence-decision-actions > .btn:only-child { grid-column: 1 / -1; }
+.transfer-detail .transfer-evidence-decision-actions .transfer-reject-trigger { margin-top: 0; }
+.transfer-detail .transfer-document-card--rechazado .transfer-evidence__header,
+.transfer-detail .transfer-document-card--rechazado .transfer-evidence__meta { display: none; }
+.transfer-detail .transfer-document-card--rechazado .transfer-evidence { margin-top: .2rem; padding: 0; border: 0; background: transparent; }
+.transfer-detail .transfer-document-card--rechazado .transfer-evidence__review--rejected { margin: 0; }
+.transfer-detail .transfer-evidence-reject-modal .modal-footer .btn { display: inline-flex !important; align-items: center; justify-content: center; width: auto; min-width: 10.5rem; min-height: 2.35rem; padding: .45rem .75rem; overflow: visible !important; color: inherit; font-size: .875rem; line-height: 1.25; opacity: 1 !important; text-indent: 0 !important; visibility: visible !important; white-space: nowrap; }
+.transfer-detail .transfer-evidence-reject-modal .modal-footer .btn-danger { color: #fff !important; }
+.transfer-detail #documentos-expediente > .card-header { padding: .7rem .9rem; }
+.transfer-detail #documentos-expediente > .card-body { padding: .75rem .9rem; }
+.transfer-detail .transfer-bien-progress-panel { display: none; }
+.transfer-detail .transfer-bien-group__header { margin-bottom: .35rem; padding-bottom: .35rem; }
+.transfer-detail .transfer-bien-group { padding: .5rem; }
+
+@media (max-width: 575.98px) {
+  .transfer-detail .transfer-evidence-decision-actions { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-evidence-reject-modal .modal-footer .btn { width: 100%; min-width: 0; }
+}
+
 /* Reorganización visual del detalle: resumen, siguiente acción y pestañas. */
 .transfer-detail .transfer-summary,
 .transfer-detail .transfer-next-action { margin-bottom: 1rem; padding: 1rem 1.15rem; border: 1px solid #d9dee3; border-radius: .75rem; background: #fff; box-shadow: 0 .2rem .7rem rgba(22,26,29,.055); }
@@ -328,12 +476,66 @@
 .transfer-detail .transfer-bien-group:last-child { margin-bottom: 0; }
 .transfer-detail .transfer-bien-group__header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; padding-bottom: .65rem; border-bottom: 1px solid #e5e7eb; }
 .transfer-detail .transfer-bien-group__header small { color: #66717a; overflow-wrap: anywhere; }
+.transfer-detail .transfer-bien-progress { color: #6f1117; font-size: .74rem; font-weight: 700; }
 .transfer-detail .transfer-bien-group .transfer-document-card--v2 { margin-bottom: .65rem !important; padding: .9rem; border-radius: .55rem; box-shadow: none; }
 .transfer-detail .transfer-bien-group .transfer-document-card--v2:last-child { margin-bottom: 0 !important; }
 .transfer-detail .transfer-secondary-details > summary { cursor: pointer; color: #8a1c1c; font-weight: 700; }
 .transfer-detail .transfer-status--pendiente_validacion { color: #754a00; background: #fff3cd; }
 .transfer-detail .transfer-status--validado { color: #055160; background: #cff4fc; }
 .transfer-detail .transfer-status--completado { color: #0f5132; background: #d1e7dd; }
+.transfer-page .transfer-folio-cell { min-width: 11rem; }
+.transfer-page .transfer-folio-link { display: inline-block; color: #6f1117; font-weight: 800; text-decoration: none; }
+.transfer-page .transfer-folio-link:hover, .transfer-page .transfer-folio-link:focus-visible { color: #42080d; text-decoration: underline; }
+.transfer-page .transfer-type-badge { display: inline-flex; margin-left: .4rem; padding: .15rem .42rem; border: 1px solid #e4c4c7; border-radius: 999px; color: #6f1117; background: #fff7f7; font-size: .7rem; font-weight: 700; line-height: 1.2; vertical-align: middle; }
+.transfer-page .transfer-state-help { display: inline-grid; place-items: center; width: 1.1rem; height: 1.1rem; margin-left: .3rem; padding: 0; border: 1px solid #8a1c1c; border-radius: 50%; color: #8a1c1c; background: #fff; font-size: .72rem; font-weight: 800; line-height: 1; vertical-align: middle; }
+.transfer-page .transfer-state-help:hover, .transfer-page .transfer-state-help:focus-visible { color: #fff; background: #8a1c1c; outline: 0; }
+.transfer-page .transfer-quick-filters { display:flex; align-items:center; gap:.65rem; margin-bottom:.7rem; overflow-x:auto; padding-bottom:.15rem; }
+.transfer-page .transfer-filter-chips { display:flex; gap:.35rem; flex:0 0 auto; }
+.transfer-page .transfer-filter-chip { border:1px solid #d9c9ca; border-radius:999px; padding:.35rem .7rem; color:#5e4345; background:#fff; font-size:.82rem; font-weight:700; white-space:nowrap; }
+.transfer-page .transfer-filter-chip:hover, .transfer-page .transfer-filter-chip:focus-visible { border-color:#8a1c1c; color:#8a1c1c; background:#fff7f7; outline:2px solid rgba(138,28,28,.2); outline-offset:1px; }
+.transfer-page .transfer-filter-chip.is-active { border-color:#8a1c1c; color:#fff; background:#8a1c1c; }
+.transfer-form-card .transfer-goods-table { min-width: 860px; }
+.transfer-form-card .transfer-goods-table th, .transfer-form-card .transfer-goods-table td { vertical-align: middle; white-space: nowrap; }
+.transfer-form-card .transfer-goods-table th:first-child, .transfer-form-card .transfer-goods-table td:first-child { width: 3.5rem; text-align: center; }
+.transfer-page .transfer-filter-separator { height:1.5rem; border-left:1px solid #d9dee3; }
+.transfer-page .transfer-filter-main { display:grid; grid-template-columns:minmax(15rem,2fr) minmax(9rem,1fr) minmax(10rem,1fr) auto auto; align-items:end; gap:.65rem; }
+.transfer-page .transfer-filter-main .form-label, .transfer-page .transfer-filter-advanced .form-label { margin-bottom:.25rem; font-size:.78rem; font-weight:700; color:#5e4345; }
+.transfer-page .transfer-filter-search { min-width:0; }
+.transfer-page .transfer-more-button, .transfer-page .transfer-clear-button { min-height:38px; white-space:nowrap; }
+.transfer-page .transfer-filter-advanced { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.65rem; margin-top:.8rem; padding-top:.8rem; border-top:1px solid #eadfe0; }
+.transfer-page .transfer-active-chips { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.65rem; }
+.transfer-page .transfer-active-chip { border:1px solid #e4c4c7; border-radius:999px; padding:.22rem .55rem; color:#6f1117; background:#fff7f7; font-size:.76rem; font-weight:700; }
+.transfer-page .transfer-active-chip:hover, .transfer-page .transfer-active-chip:focus-visible { color:#fff; background:#8a1c1c; outline:2px solid rgba(138,28,28,.2); }
+.transfer-page .transfer-results-toolbar { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.8rem 1rem; border-bottom:1px solid #e6e9ec; }
+.transfer-page .transfer-results-toolbar select { width:auto; min-width:9rem; }
+.transfer-page .transfer-results-toolbar [role="status"] { min-height:1.1rem; }
+.transfer-page .transfer-pagination { display:flex; justify-content:center; gap:.3rem; padding:.8rem; }
+.transfer-page.is-loading .transfer-results-toolbar { opacity:.72; }
+@media (max-width: 991.98px) { .transfer-page .transfer-filter-main { grid-template-columns:2fr 1fr 1fr; } .transfer-page .transfer-filter-search { grid-column:1 / -1; } .transfer-page .transfer-filter-advanced { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width: 575.98px) { .transfer-page .transfer-filter-main { grid-template-columns:1fr 1fr; } .transfer-page .transfer-filter-main > :first-child { grid-column:1 / -1; } .transfer-page .transfer-filter-advanced { grid-template-columns:1fr; } .transfer-page .transfer-results-toolbar { align-items:flex-start; flex-direction:column; } .transfer-page .transfer-results-toolbar label { width:100%; justify-content:space-between; } }
+.transfer-detail .transfer-document-not-applicable { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .55rem; margin: .25rem 0 .65rem; padding: .65rem .75rem; border: 1px dashed #c7b98d; border-radius: .45rem; color: #62562d; background: #fffaf0; font-size: .84rem; }
+.transfer-detail:not(.transfer-detail--admin) .transfer-document-card:not(.transfer-document-card--v2) .transfer-document-status { display: none; }
+.transfer-detail .transfer-document-not-applicable strong { color: #624709; }
+.transfer-detail .transfer-edit-modal .modal-body { max-height: min(75vh, 48rem); overflow-y: auto; }
+.transfer-detail .transfer-edit-modal .modal-body form { margin-top: 0 !important; }
+.transfer-detail .transfer-evidence__locked { margin: .65rem 0 0; padding: .5rem .65rem; border-left: .2rem solid #527d52; color: #285b35; background: #f3faf4; font-size: .8rem; }
+.transfer-detail .transfer-documents-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.transfer-detail .transfer-documents-header__help { color: #66717a; font-size: .78rem; }
+.transfer-detail .transfer-documents-header__action { display: flex; align-items: center; gap: .55rem; margin: 0; padding: 0; border: 0; background: transparent; }
+.transfer-detail .transfer-documents-header__action small { max-width: 25rem; color: #66717a; font-size: .72rem; }
+.transfer-detail .transfer-documents-progress { display: flex; align-items: center; gap: .45rem; padding: .35rem .55rem; border: 1px solid #e5e7eb; border-radius: .45rem; color: #66717a; background: #f8fafc; font-size: .74rem; white-space: nowrap; }
+.transfer-detail .transfer-documents-progress strong { color: #334155; }
+.transfer-detail .transfer-documents-progress__incidents { color: #6f1117; font-weight: 700; }
+.transfer-detail .transfer-documents-intro { margin: .35rem 0 .7rem; }
+.transfer-detail .transfer-bien-group { padding: .6rem; }
+.transfer-detail .transfer-bien-group__header { margin-bottom: .5rem; padding-bottom: .45rem; }
+.transfer-detail .transfer-bien-group .transfer-document-card--v2 { margin-bottom: .45rem !important; padding: .65rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__header { gap: .5rem; padding-bottom: .45rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__meta { margin: .15rem 0 0; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-file { gap: .5rem; padding: .55rem 0; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-actions { margin-top: .45rem; gap: .4rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence { margin-top: .45rem; padding-top: .55rem; }
+@media (max-width: 767.98px) { .transfer-detail .transfer-documents-header { align-items: stretch; flex-direction: column; } .transfer-detail .transfer-documents-header__action, .transfer-detail .transfer-documents-progress { align-items: flex-start; flex-direction: column; white-space: normal; } }
 
 @media (max-width: 991.98px) {
   .transfer-detail .transfer-summary__grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -349,4 +551,374 @@
 @media (max-width: 575.98px) {
   .transfer-detail .transfer-summary__grid { grid-template-columns: 1fr; }
   .transfer-detail .transfer-bien-group__header { align-items: flex-start; flex-direction: column; }
+}
+
+/* Panel documental: jerarquía por bien, estado y evidencia. */
+.transfer-detail .transfer-bien-group { padding: 1rem; border-color: #d8dfe5; background: #fcfcfd; }
+.transfer-detail .transfer-bien-group__header { align-items: flex-start; gap: 1rem; margin-bottom: 1rem; padding-bottom: .9rem; }
+.transfer-detail .transfer-bien-group__header h3 { color: #1f2937; font-size: 1rem; font-weight: 750; }
+.transfer-detail .transfer-bien-progress-panel { flex: 0 1 27rem; min-width: 17rem; padding: .65rem .75rem; border: 1px solid #e1e6eb; border-radius: .6rem; background: #fff; }
+.transfer-detail .transfer-bien-progress__headline { display: flex; justify-content: space-between; gap: .75rem; color: #4b5563; font-size: .76rem; }
+.transfer-detail .transfer-bien-progress__headline strong { color: #374151; }
+.transfer-detail .transfer-bien-progress__bar { height: .48rem; margin: .5rem 0; overflow: hidden; border-radius: 999px; background: #e9edf1; }
+.transfer-detail .transfer-bien-progress__bar .progress-bar { background: #8a1c1c; }
+.transfer-detail .transfer-bien-progress__stats { display: flex; flex-wrap: wrap; gap: .25rem .65rem; color: #6b7280; font-size: .7rem; }
+.transfer-detail .transfer-bien-progress__stats span { white-space: nowrap; }
+.transfer-detail .transfer-document-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; align-items: start; }
+.transfer-detail .transfer-document-grid > .transfer-document-card--v2 { min-width: 0; height: 100%; margin: 0 !important; padding: 1rem; border: 1px solid #dce2e8; border-radius: .7rem; box-shadow: 0 .2rem .75rem rgba(15, 23, 42, .045); }
+.transfer-detail .transfer-document-card--validado { border-color: #b9d9bf !important; background: #fbfefb; }
+.transfer-detail .transfer-document-card--pendiente { border-color: #ecd59a !important; background: #fffdf7; }
+.transfer-detail .transfer-document-card--rechazado { border-color: #e7b9bf !important; background: #fffafb; }
+.transfer-detail .transfer-document-card--sin_evidencia { border-color: #d7e0e8 !important; background: #fbfdff; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__header { min-height: 5.25rem; padding-bottom: .7rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__context { margin-bottom: .35rem; font-size: .67rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__title { font-size: 1.02rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-card__meta { overflow-wrap: anywhere; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-file { display: block; padding: .8rem 0; }
+.transfer-detail .transfer-document-card--v2 .transfer-file-heading { gap: .65rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-file-heading__name { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin-top: .7rem; gap: .4rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-actions .btn,
+.transfer-detail .transfer-document-card--v2 .transfer-inline-editor > summary { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; width: 100%; min-height: 2.35rem; padding: .45rem .5rem; color: #8a1c1c !important; border: 1px solid #8a1c1c !important; border-radius: .45rem; background: transparent !important; font-size: .76rem; line-height: 1.15; text-align: center; }
+.transfer-detail .transfer-document-card--v2 .transfer-document-actions .btn:hover,
+.transfer-detail .transfer-document-card--v2 .transfer-document-actions .btn:focus-visible,
+.transfer-detail .transfer-document-card--v2 .transfer-inline-editor > summary:hover,
+.transfer-detail .transfer-document-card--v2 .transfer-inline-editor > summary:focus-visible { color: #5e0006 !important; background: #fff1f3 !important; outline: 2px solid transparent; }
+.transfer-detail .transfer-document-card--v2 .transfer-edit-placeholder { color: #77808b !important; border-color: #c7cdd4 !important; background: #f4f6f8 !important; opacity: 1; cursor: not-allowed; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence { margin-top: .8rem; padding: .8rem; border-color: #e0e5ea; border-radius: .6rem; background: #f8fafc; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence__header h4 { color: #374151; font-size: .76rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence__header p { overflow-wrap: anywhere; white-space: normal; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-reupload { padding-top: .75rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-upload { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; gap: .5rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-upload input[type="file"] { min-width: 0; max-width: none; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-upload .btn { min-height: 2.35rem; color: #fff !important; border-color: #8a1c1c !important; background: #8a1c1c !important; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-upload .btn:hover,
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-upload .btn:focus-visible { background: #5e0006 !important; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history { margin-top: .9rem; padding-top: .7rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history__table { width: 100%; margin-top: .55rem; border-collapse: collapse; color: #4b5563; font-size: .73rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history__table th { padding: .45rem .35rem; border-bottom: 1px solid #dfe5ea; color: #6b7280; font-size: .67rem; font-weight: 800; letter-spacing: .03em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history__table td { padding: .55rem .35rem; border-bottom: 1px solid #edf0f3; vertical-align: top; overflow-wrap: anywhere; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history__table td:last-child a { color: #8a1c1c; font-weight: 700; white-space: nowrap; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history__item { grid-template-columns: minmax(0, 1fr) auto; gap: .4rem .65rem; padding: .55rem 0; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history__actions { margin-top: -.1rem; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history__actions a { color: #8a1c1c; font-weight: 700; }
+@media (max-width: 1199.98px) { .transfer-detail .transfer-document-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767.98px) {
+  .transfer-detail .transfer-bien-progress-panel { width: 100%; min-width: 0; }
+  .transfer-detail .transfer-document-grid { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-document-card--v2 .transfer-document-actions { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-document-card--v2 .transfer-evidence-upload { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-document-card--v2 .transfer-evidence-history__table { min-width: 34rem; }
+}
+
+/* Prioridad final para la cabecera compacta del panel documental. */
+.transfer-detail .transfer-documents-header { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(260px, 1.5fr) auto; align-items: center; gap: 1rem; }
+.transfer-detail .transfer-documents-header__action small { display: none; }
+.transfer-detail .transfer-documents-progress strong { display: block; font-size: .8rem; white-space: nowrap; }
+.transfer-detail .transfer-state-help--document { width: 1.45rem; height: 1.45rem; padding: 0; border: 0; background: transparent; color: #8f0014; }
+.transfer-detail .transfer-edit-placeholder { display: none !important; }
+.transfer-detail .transfer-evidence-upload { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; }
+.transfer-detail .transfer-evidence-upload input[type=file] { flex: 1 1 18rem; min-width: 0; }
+.transfer-detail .transfer-evidence-upload .btn { display: inline-flex; align-items: center; gap: .4rem; font-weight: 700; }
+.transfer-detail .transfer-evidence-upload .btn i { display: inline-block; color: currentColor; }
+.transfer-detail .transfer-evidence-history > summary { cursor: pointer; list-style: none; }
+.transfer-detail .transfer-evidence-history > summary::-webkit-details-marker { display: none; }
+.transfer-detail .transfer-evidence-history > summary::before { content: '▸'; display: inline-block; margin-right: .45rem; transition: transform .15s ease; }
+.transfer-detail .transfer-evidence-history[open] > summary::before { transform: rotate(90deg); }
+.transfer-detail .transfer-evidence-history > summary:focus-visible, .transfer-detail [data-history-toggle]:focus-visible { outline: 2px solid #8f0014; outline-offset: 2px; }
+.transfer-detail .transfer-timeline__event strong { font-weight: 700; }
+.transfer-detail .transfer-timeline__event > div > div:not(.d-flex) { color: var(--bs-secondary-color); font-size: .82rem; }
+.transfer-detail .transfer-timeline__event small { display: block; margin-top: .2rem; }
+@media (max-width: 575.98px) {
+  .transfer-detail .transfer-history-header { align-items: flex-start; }
+  .transfer-detail .transfer-history-sort { width: 100%; margin-left: 0; }
+  .transfer-detail .transfer-history-sort select { min-width: 0; flex: 1 1 auto; }
+}
+
+/* Cabecera compacta del expediente y orientación operativa. */
+.transfer-detail .transfer-detail-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem 1rem; padding-bottom: .55rem; border-bottom: 1px solid #e5e7eb; }
+.transfer-detail .transfer-detail-header__meta { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .45rem; color: #66717a; font-size: .86rem; }
+.transfer-detail .transfer-detail-header__meta > strong { color: #161a1d; }
+.transfer-detail .transfer-detail-header__date { margin-left: .25rem; color: #66717a; font-size: .78rem; }
+.transfer-detail .transfer-detail-header__overview { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 2fr) minmax(6rem, .65fr) minmax(11rem, 1fr); gap: .55rem; }
+.transfer-detail .transfer-detail-header__overview > div { min-width: 0; padding: .5rem .7rem; border-left: 2px solid #e5e7eb; }
+.transfer-detail .transfer-detail-header__overview span { display: block; color: #66717a; font-size: .68rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.transfer-detail .transfer-detail-header__overview strong { display: block; margin-top: .15rem; color: #161a1d; font-size: .86rem; overflow-wrap: anywhere; }
+.transfer-detail .transfer-detail-header__route strong { display: flex; align-items: center; gap: .45rem; }
+.transfer-detail .transfer-detail-header__route i { flex: 0 0 auto; color: #8a1c1c; font-size: .75rem; }
+.transfer-detail .transfer-next-action { min-height: 0; margin: .55rem 0 .65rem; padding: .55rem .75rem; border-radius: .55rem; box-shadow: none; }
+.transfer-detail .transfer-next-action__copy { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .55rem; min-width: 0; }
+.transfer-detail .transfer-next-action__copy .transfer-eyebrow { margin: 0; }
+.transfer-detail .transfer-next-action__copy strong { color: #4b3a1f; font-size: .9rem; overflow-wrap: anywhere; }
+.transfer-detail .transfer-next-action .transfer-primary-action { min-width: auto !important; min-height: 2.25rem; padding: .4rem .75rem; color: #6f1117 !important; border-color: #d9a8ad !important; background: #fff !important; white-space: nowrap; }
+.transfer-detail .transfer-next-action .transfer-primary-action:hover, .transfer-detail .transfer-next-action .transfer-primary-action:focus-visible { color: #fff !important; border-color: #8a1c1c !important; background: #8a1c1c !important; }
+.transfer-detail .transfer-tabs { margin-bottom: .65rem; }
+.transfer-detail .transfer-tabs [role="tab"] { padding: .5rem .75rem; }
+.transfer-detail #transfer-summary-pane { margin-bottom: .85rem !important; }
+.transfer-detail #transfer-summary-pane .card-header { padding: .7rem .9rem; }
+.transfer-detail #transfer-summary-pane .card-body { padding: .8rem .9rem; }
+.transfer-detail #transfer-summary-pane .transfer-info-grid > div { min-height: 3rem; padding-top: .35rem; padding-bottom: .35rem; }
+@media (max-width: 991.98px) {
+  .transfer-detail .transfer-detail-header__overview { grid-template-columns: minmax(0, 1fr) minmax(7rem, .55fr); }
+  .transfer-detail .transfer-detail-header__route { grid-column: 1 / -1; }
+}
+@media (max-width: 575.98px) {
+  .transfer-detail .transfer-detail-header { grid-template-columns: 1fr; gap: .55rem; }
+  .transfer-detail .transfer-detail-header > .d-flex { justify-content: flex-start; }
+  .transfer-detail .transfer-detail-header__overview { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-detail-header__route { grid-column: auto; }
+  .transfer-detail .transfer-next-action { align-items: stretch; flex-direction: column; }
+  .transfer-detail .transfer-next-action .transfer-primary-action { width: 100%; }
+}
+@media (max-width: 767.98px) {
+  .transfer-detail .transfer-documents-header { grid-template-columns: 1fr; gap: .55rem; }
+  .transfer-detail .transfer-documents-header__action { justify-self: start; }
+  .transfer-detail .transfer-documents-progress strong { white-space: normal; }
+}
+
+/* Correcciones visuales solicitadas en la revisión del detalle. */
+.transfer-detail .transfer-summary__grid { grid-template-columns: minmax(0,1.1fr) auto minmax(0,1.1fr) repeat(2,minmax(0,1fr)); }
+.transfer-detail .transfer-next-action .transfer-primary-action { display: inline-flex; align-items: center; justify-content: center; min-width: 12rem !important; min-height: 2.75rem; padding: .65rem 1rem; white-space: nowrap; }
+.transfer-detail .transfer-next-action .transfer-primary-action i { display: inline-block; margin-right: .4rem; }
+.transfer-detail .transfer-documents-header__action .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 11rem; min-height: 2.35rem; gap: .35rem; white-space: nowrap; }
+.transfer-detail .transfer-documents-header__action .btn i { display: inline-block; }
+.transfer-detail .transfer-bien-progress-panel { flex: 1 1 50%; width: 50%; min-width: 0; }
+.transfer-detail .transfer-bien-group__header > div:first-child { flex: 1 1 50%; min-width: 0; }
+.transfer-detail .transfer-document-card--validado { border-color: #0b631e !important; background: #f0fff2 !important; }
+.transfer-detail .transfer-document-card--rechazado { border-color: #cf414d !important; background: #ffdfdf !important; }
+.transfer-detail .transfer-document-card--pendiente { border-color: #90660c !important; background: #fff0d7 !important; }
+.transfer-detail .transfer-document-card--sin_evidencia { border-color: #061f37 !important; background: #f1f3f5 !important; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence { margin-top: 1rem; padding: 1rem; border: 2px dashed #b6c1cb; border-radius: .7rem; background: rgba(255,255,255,.68); }
+.transfer-detail .transfer-document-card--validado .transfer-evidence { border-color: #9bc5a3; }
+.transfer-detail .transfer-document-card--rechazado .transfer-evidence { border-color: #d39b9f; }
+.transfer-detail .transfer-document-card--pendiente .transfer-evidence { border-color: #d9ad60; }
+.transfer-detail .transfer-document-card--sin_evidencia .transfer-evidence { border-color: #aeb8c2; }
+.transfer-detail .transfer-evidence__meta { color: #5d6873; }
+.transfer-detail .transfer-evidence__locked { display: none !important; }
+.transfer-detail .transfer-document-card--v2 .transfer-evidence-history-global { display: none !important; }
+@media (max-width: 767.98px) {
+  .transfer-detail .transfer-bien-progress-panel { width: 100%; }
+}
+
+/* La orientación es navegación contextual, no una acción destructiva. */
+.transfer-detail .transfer-next-action .transfer-primary-action { min-width: auto !important; min-height: 2.25rem; padding: .4rem .75rem; color: #6f1117 !important; border-color: #d9a8ad !important; background: #fff !important; white-space: nowrap; }
+.transfer-detail .transfer-next-action .transfer-primary-action:hover, .transfer-detail .transfer-next-action .transfer-primary-action:focus-visible { color: #fff !important; border-color: #8a1c1c !important; background: #8a1c1c !important; }
+@media (max-width: 575.98px) { .transfer-detail .transfer-next-action .transfer-primary-action { width: 100%; } }
+
+/* Rediseño visual del resumen: jerarquía clara sin alterar datos ni distribución operativa. */
+.transfer-detail .transfer-route-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: .75rem;
+  align-items: stretch;
+  margin-bottom: 1rem;
+}
+.transfer-detail .transfer-route-card {
+  min-width: 0;
+  padding: .8rem .9rem;
+  border: 1px solid #e1e6eb;
+  border-radius: .65rem;
+  background: #fff;
+}
+.transfer-detail .transfer-route-card--origin { border-top: .2rem solid #8a1c1c; }
+.transfer-detail .transfer-route-card--destination { border-top: .2rem solid #cb2027; }
+.transfer-detail .transfer-route-card .transfer-eyebrow { display: block; margin-bottom: .2rem; }
+.transfer-detail .transfer-route-card strong { display: block; color: #20262b; overflow-wrap: anywhere; }
+.transfer-detail .transfer-route-card small { display: block; margin-top: .25rem; color: #66717a; overflow-wrap: anywhere; }
+.transfer-detail .transfer-route-arrow { align-self: center; color: #8a1c1c; }
+.transfer-detail .transfer-summary-sections { display: grid; gap: 1rem; }
+.transfer-detail .transfer-summary-section { padding-top: 1rem; border-top: 1px solid #e5e7eb; }
+.transfer-detail .transfer-summary-section:first-child { padding-top: 0; border-top: 0; }
+.transfer-detail .transfer-summary-section__title { margin: 0 0 .65rem; color: #374151; font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.transfer-detail .transfer-summary-field { min-width: 0; padding-left: .85rem; border-left: 2px solid #edf0f3; }
+.transfer-detail .transfer-summary-field > strong { display: block; margin-bottom: .2rem; color: #66717a; font-size: .72rem; font-weight: 800; letter-spacing: .035em; text-transform: uppercase; }
+.transfer-detail .transfer-summary-field > span { display: block; color: #20262b; overflow-wrap: anywhere; }
+.transfer-detail .transfer-summary-field > small { display: block; margin-top: .2rem; color: #66717a; overflow-wrap: anywhere; }
+.transfer-detail .transfer-summary-field .transfer-readonly-value { min-height: 2.25rem; white-space: pre-wrap; }
+.transfer-detail .transfer-summary-field--observations .transfer-readonly-value { min-height: 2.25rem; }
+
+@media (max-width: 575.98px) {
+  .transfer-detail .transfer-route-grid { grid-template-columns: 1fr; gap: .45rem; }
+  .transfer-detail .transfer-route-arrow { justify-self: center; transform: rotate(90deg); }
+  .transfer-detail .transfer-summary-field { padding-left: .7rem; }
+}
+
+/* Distribución final del resumen ejecutivo y de la información principal. */
+.transfer-detail .transfer-detail-header > .d-flex { align-items: flex-start; }
+.transfer-detail .transfer-detail-header > .d-flex .btn {
+  min-height: 2rem;
+  padding: .3rem .55rem;
+  border-radius: .35rem;
+  font-size: .76rem;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.transfer-detail .transfer-detail-header > .d-flex .transfer-cancel-action { padding-inline: .6rem; }
+.transfer-detail .transfer-detail-header__overview { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(7.5rem, .8fr)); }
+.transfer-detail .transfer-detail-header__overview > div { min-width: 0; }
+.transfer-detail .transfer-detail-header__overview strong { overflow-wrap: anywhere; }
+.transfer-detail .transfer-detail-header__route-flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .55rem; align-items: center; margin-top: .2rem; }
+.transfer-detail .transfer-detail-header__route-node { min-width: 0; }
+.transfer-detail .transfer-detail-header__route-node > strong { display: block; margin: 0; }
+.transfer-detail .transfer-detail-header__route-node small { display: block; margin-top: .2rem; color: #66717a; font-size: .72rem; line-height: 1.25; overflow-wrap: anywhere; }
+.transfer-detail .transfer-detail-header__route-node small span { display: block; color: #8a1c1c; font-size: .62rem; font-weight: 800; letter-spacing: .035em; text-transform: uppercase; }
+.transfer-detail .transfer-detail-header__route-flow > i { align-self: center; color: #8a1c1c; font-size: .75rem; }
+.transfer-detail .transfer-summary-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .55rem;
+  align-items: stretch;
+}
+.transfer-detail .transfer-summary-column {
+  min-width: 0;
+  padding: .75rem .85rem;
+  border: 1px solid #e1e6eb;
+  border-top: .2rem solid #8a1c1c;
+  border-radius: .5rem;
+  background: #fff;
+}
+.transfer-detail .transfer-summary-column--destination { border-top-color: #cb2027; }
+.transfer-detail .transfer-summary-column--context { border-top-color: #66717a; }
+.transfer-detail .transfer-summary-column__title {
+  margin: 0 0 .55rem;
+  color: #374151;
+  font-size: .8rem;
+  font-weight: 800;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+}
+.transfer-detail .transfer-summary-list { display: grid; gap: .42rem; margin: 0; }
+.transfer-detail .transfer-summary-list > div { min-width: 0; }
+.transfer-detail .transfer-summary-list dt {
+  color: #66717a;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+}
+.transfer-detail .transfer-summary-list dd {
+  margin: .08rem 0 0;
+  color: #20262b;
+  font-size: .84rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.transfer-detail .transfer-summary-list dd.transfer-readonly-value { white-space: pre-wrap; }
+
+@media (max-width: 1100px) {
+  .transfer-detail .transfer-detail-header__overview { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(6.4rem, .8fr)); }
+}
+@media (max-width: 991.98px) {
+  .transfer-detail .transfer-detail-header__overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .transfer-detail .transfer-detail-header__route { grid-column: 1 / -1; }
+}
+@media (max-width: 767.98px) {
+  .transfer-detail .transfer-detail-header__route-flow { grid-template-columns: 1fr; gap: .35rem; }
+  .transfer-detail .transfer-detail-header__route-flow > i { justify-self: center; transform: rotate(90deg); }
+  .transfer-detail .transfer-summary-columns { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-summary-column { padding: .7rem .8rem; }
+}
+
+/* Oficio: distribución compacta para que archivo y decisión convivan en el primer viewport. */
+.transfer-detail #autorizacion-externa > .card-header { padding: .65rem .9rem; }
+.transfer-detail #autorizacion-externa > .card-body { padding: .7rem .9rem .8rem; }
+.transfer-detail .transfer-office-layout { grid-template-columns: minmax(0, 1.85fr) minmax(15rem, 1fr); gap: .85rem 1rem; align-items: start; }
+.transfer-detail .transfer-office-help { margin-bottom: .55rem; font-size: .8rem; line-height: 1.35; }
+.transfer-detail .transfer-office-file { margin-bottom: .7rem !important; padding: .75rem .85rem; }
+.transfer-detail .transfer-office-file__header { gap: .75rem; padding-bottom: .55rem; }
+.transfer-detail .transfer-office-file__body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .7rem 1rem; padding-top: .7rem; }
+.transfer-detail .transfer-office-file__details { min-width: 0; }
+.transfer-detail .transfer-office-file__details .transfer-file-heading { min-width: 0; }
+.transfer-detail .transfer-office-file__metadata { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .6rem; }
+.transfer-detail .transfer-office-file__metadata > div { padding: .35rem .5rem; }
+.transfer-detail .transfer-office-file__metadata dd { margin-top: .1rem; }
+.transfer-detail .transfer-office-file__actions { align-self: start; justify-content: flex-end; max-width: 22rem; margin-top: 0; }
+.transfer-detail .transfer-office-file__actions .btn { min-height: 2.25rem; padding: .4rem .6rem; white-space: nowrap; }
+.transfer-detail .transfer-office-file__actions .btn > span { display: inline !important; color: inherit !important; font: inherit; opacity: 1 !important; overflow: visible; text-indent: 0; visibility: visible !important; white-space: nowrap; }
+.transfer-detail .transfer-validation-status { height: auto; padding: .75rem .85rem; }
+.transfer-detail .transfer-validation-status .badge { min-height: 1.75rem; padding: .3rem .55rem; }
+.transfer-detail .transfer-office-decision { margin-top: .8rem; padding-top: .7rem; }
+.transfer-detail .transfer-office-decision__actions { gap: .45rem; margin-top: .55rem; }
+.transfer-detail .transfer-office-action,
+.transfer-detail .transfer-office-decision__actions .transfer-reject-control > summary { min-height: 2.25rem; padding: .4rem .6rem; }
+.transfer-detail .transfer-office-decision__actions .transfer-office-action { flex: 1 1 9rem; width: auto; }
+.transfer-detail .transfer-office-decision__actions .transfer-office-reject { color: #991b1b !important; border-color: #fca5a5 !important; background: #fff !important; }
+.transfer-office-reject-modal .modal-content { border: 1px solid #e2e8f0; border-radius: .7rem; }
+.transfer-office-reject-modal .modal-body { padding-top: .85rem; padding-bottom: .85rem; }
+.transfer-office-reject-modal__summary { margin-bottom: 1rem; }
+.transfer-office-reject-modal__summary dt { color: #64748b; font-weight: 700; }
+.transfer-office-reject-modal__summary dd { margin-bottom: .35rem; color: #0f172a; }
+.transfer-office-reject-modal .modal-footer { gap: .5rem; }
+.transfer-detail .transfer-office-checklist { margin-top: .75rem; padding: .5rem .65rem; border-left-width: .2rem; font-size: .8rem; }
+.transfer-detail .transfer-office-checklist summary { cursor: pointer; color: #6b4f14; font-weight: 700; list-style: none; }
+.transfer-detail .transfer-office-checklist summary::-webkit-details-marker { display: none; }
+.transfer-detail .transfer-office-checklist summary::before { content: '▸'; display: inline-block; margin-right: .4rem; transition: transform .15s ease; }
+.transfer-detail .transfer-office-checklist[open] summary::before { transform: rotate(90deg); }
+.transfer-detail .transfer-office-checklist ul { margin: .4rem 0 0 1rem; }
+.transfer-detail .transfer-office-checklist li + li { margin-top: .15rem; }
+@media (max-width: 991.98px) {
+  .transfer-detail .transfer-office-file__body { grid-template-columns: minmax(0, 1fr); }
+  .transfer-detail .transfer-office-file__actions { justify-content: flex-start; max-width: none; }
+}
+@media (max-width: 767.98px) {
+  .transfer-detail .transfer-office-file__body { gap: .6rem; }
+  .transfer-detail .transfer-office-file__actions { width: 100%; }
+}
+
+/* Acciones del oficio: dos controles reales, de igual tamaño y siempre rotulados. */
+.transfer-detail .transfer-office-decision__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: .5rem; }
+.transfer-detail .transfer-office-decision__actions > form { display: flex; min-width: 0; margin: 0; }
+.transfer-detail .transfer-office-decision__actions .transfer-office-action { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: 2.35rem; padding: .45rem .7rem; overflow: visible; font-size: .875rem; line-height: 1.25; text-align: center; text-indent: 0; visibility: visible; opacity: 1; white-space: nowrap; }
+.transfer-detail .transfer-office-decision__actions .transfer-office-action i { flex: 0 0 auto; margin-inline-end: .35rem !important; }
+.transfer-detail .transfer-office-decision__actions .transfer-office-action > span { display: inline !important; flex: 0 0 auto; color: inherit !important; font: inherit; opacity: 1 !important; overflow: visible; text-indent: 0; visibility: visible !important; white-space: nowrap; }
+.transfer-office-reject-modal .modal-footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.transfer-office-reject-modal .modal-footer .transfer-office-reject-modal__action { display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; min-width: 10.5rem; min-height: 2.35rem; padding: .45rem .75rem; overflow: visible; font-family: inherit; font-size: .875rem; line-height: 1.25; text-align: center; text-indent: 0; visibility: visible; opacity: 1; white-space: nowrap; }
+.transfer-office-reject-modal .modal-footer .transfer-office-reject-modal__action i { display: inline-block; flex: 0 0 auto; margin-inline-end: .35rem !important; }
+.transfer-office-reject-modal .modal-footer .transfer-office-reject-modal__action span { display: inline !important; flex: 0 0 auto; color: inherit !important; font: inherit; opacity: 1 !important; overflow: visible; text-indent: 0; visibility: visible !important; white-space: nowrap; }
+@media (max-width: 767.98px) {
+  .transfer-detail .transfer-office-decision__actions { grid-template-columns: 1fr; }
+}
+@media (max-width: 575.98px) {
+  .transfer-office-reject-modal .modal-footer { align-items: stretch; }
+  .transfer-office-reject-modal .modal-footer .transfer-office-reject-modal__action { flex: 1 1 100%; min-width: 0; }
+}
+
+/* Acciones destructivas: rojas, rotuladas y distintas de volver/cerrar. */
+.transfer-detail .transfer-cancel-action { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2.25rem; padding: .4rem .7rem; color: #fff !important; border-color: #8a1c1c !important; background: #8a1c1c !important; white-space: nowrap; }
+.transfer-detail .transfer-cancel-action:hover, .transfer-detail .transfer-cancel-action:focus-visible { color: #fff !important; border-color: #6d0808 !important; background: #6d0808 !important; }
+.transfer-detail .transfer-cancel-action:focus-visible, .transfer-cancel-confirm:focus-visible, .transfer-office-reject-modal__confirm:focus-visible { outline: 3px solid rgba(138, 28, 28, .35); outline-offset: 2px; }
+.transfer-detail .transfer-cancel-action > span { display: inline !important; color: inherit !important; font: inherit; opacity: 1 !important; visibility: visible !important; white-space: nowrap; }
+.transfer-cancel-confirm, .transfer-office-reject-modal__confirm { color: #fff !important; border-color: #8a1c1c !important; background: #8a1c1c !important; }
+.transfer-cancel-confirm:hover, .transfer-cancel-confirm:focus-visible, .transfer-office-reject-modal__confirm:hover, .transfer-office-reject-modal__confirm:focus-visible { color: #fff !important; border-color: #6d0808 !important; background: #6d0808 !important; }
+.transfer-cancel-confirm > span, .transfer-office-reject-modal__confirm > span { display: inline !important; color: inherit !important; font: inherit; opacity: 1 !important; visibility: visible !important; white-space: nowrap; }
+
+/* La acción de actualización explica su función y conserva el disclosure nativo. */
+.transfer-detail .transfer-office-update__action { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; color: inherit; }
+.transfer-detail .transfer-office-update__action > span { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.transfer-detail .transfer-office-update__action--close { display: none; }
+.transfer-detail .transfer-office-update[open] .transfer-office-update__action--open { display: none; }
+.transfer-detail .transfer-office-update[open] .transfer-office-update__action--close { display: inline-flex; }
+.transfer-detail .transfer-validation-status > .transfer-office-decision { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Override final de tarjetas documentales: altura por contenido y un solo progreso visible. */
+.transfer-detail .transfer-document-grid { align-items: start; grid-auto-rows: auto; }
+.transfer-detail .transfer-document-grid > .transfer-document-card--v2 { height: auto !important; min-height: 0; align-self: start; }
+.transfer-detail .transfer-bien-progress-panel { display: none !important; }
+.transfer-detail #documentos-expediente > .card-header { padding: .7rem .9rem; }
+.transfer-detail #documentos-expediente > .card-body { padding: .75rem .9rem; }
+.transfer-detail .transfer-bien-group { padding: .5rem; }
+.transfer-detail .transfer-bien-group__header { margin-bottom: .35rem; padding-bottom: .35rem; }
+.transfer-detail .transfer-document-card--pendiente .transfer-document-file--base .transfer-document-actions { display: none !important; }
+.transfer-detail .transfer-document-card--pendiente .transfer-evidence-current-link { display: block; max-width: 100%; margin-top: .2rem; overflow-wrap: anywhere; color: #475569; font-size: .76rem; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.transfer-detail .transfer-document-card--pendiente .transfer-evidence-current-link:hover,
+.transfer-detail .transfer-document-card--pendiente .transfer-evidence-current-link:focus-visible { color: #8a1c1c; }
+.transfer-detail .transfer-evidence-decision-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin-top: .55rem; }
+.transfer-detail .transfer-evidence-decision-actions form { display: contents; }
+.transfer-detail .transfer-evidence-decision-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; width: 100%; min-height: 2.35rem; margin: 0; }
+.transfer-detail .transfer-evidence-decision-actions .transfer-reject-trigger { margin-top: 0; }
+.transfer-detail .transfer-evidence-reject-modal .modal-footer .btn { display: inline-flex !important; align-items: center; justify-content: center; width: auto; min-width: 10.5rem; min-height: 2.35rem; padding: .45rem .75rem; overflow: visible !important; color: inherit; font-size: .875rem; line-height: 1.25; opacity: 1 !important; text-indent: 0 !important; visibility: visible !important; white-space: nowrap; }
+.transfer-detail .transfer-evidence-reject-modal .modal-footer .btn-danger { color: #fff !important; }
+@media (max-width: 575.98px) {
+  .transfer-detail .transfer-evidence-decision-actions { grid-template-columns: 1fr; }
+  .transfer-detail .transfer-evidence-reject-modal .modal-footer .btn { width: 100%; min-width: 0; }
 }

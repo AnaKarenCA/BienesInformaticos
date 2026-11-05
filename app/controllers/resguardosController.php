@@ -9,20 +9,44 @@ class resguardosController extends InventoryController implements ControllerInte
     $filtros = [
       'q' => trim((string) ($_GET['q'] ?? '')),
       'estado' => (string) ($_GET['estado'] ?? '1'),
+      'id_resguardante' => (int) ($_GET['id_resguardante'] ?? 0),
+      'unidad' => (int) ($_GET['unidad'] ?? 0),
+      'csp' => trim((string) ($_GET['csp'] ?? '')),
+      'bien' => trim((string) ($_GET['bien'] ?? '')),
+      'clave' => trim((string) ($_GET['clave'] ?? '')),
     ];
     if (!in_array($filtros['estado'], ['0', '1', ''], true)) $filtros['estado'] = '1';
-    $resguardantes = ResguardoModel::resumenResguardantes($filtros);
+    $requestedPage = max(1, (int) ($_GET['page'] ?? 1));
+    $total = 0;
+    $initial = RecordPagination::normalizePage($requestedPage, 0);
+    $custodias = ResguardoModel::listarCustodias($filtros, RecordPagination::PER_PAGE, $initial['offset'], $total);
+    $pagination = RecordPagination::normalizePage($requestedPage, $total);
+    if ($pagination['offset'] !== $initial['offset']) $custodias = ResguardoModel::listarCustodias($filtros, RecordPagination::PER_PAGE, $pagination['offset']);
+    $pagination['links'] = RecordPagination::links($pagination['page'], $pagination['pages']);
+    $resguardanteSeleccionado = $filtros['id_resguardante'] > 0 ? ResguardanteModel::porId($filtros['id_resguardante']) : [];
+    $datos = [
+      'resguardantes' => $custodias,
+      'filtros' => $filtros,
+      'unidades_filtro' => CatalogoModel::unidadesAdministrativas(),
+      'resguardante_seleccionado' => $resguardanteSeleccionado,
+      'pagination' => $pagination,
+    ];
     if (($_GET['ajax'] ?? '') === '1') {
-      $this->renderInventory('resguardo-rows', ['resguardantes' => $resguardantes, 'filtros' => $filtros]);
+      header('X-Record-Pagination: ' . base64_encode(json_encode($pagination, JSON_UNESCAPED_UNICODE)));
+      $this->renderInventory('resguardo-rows', $datos);
       return;
     }
-    $this->renderInventory('index', ['resguardantes' => $resguardantes, 'filtros' => $filtros]);
+    $this->renderInventory('index', $datos);
   }
 
   public function detalle($id = null)
   {
     $this->requirePermission('resguardos-consultar');
-    $detalle = ResguardoModel::detalleResguardante((int) $id);
+    $resguardoId = (int) ($_GET['resguardo'] ?? 0);
+    $detalle = $resguardoId > 0
+      ? ResguardoModel::detalleResguardo($resguardoId)
+      : ResguardoModel::detalleResguardante((int) $id);
+    if ($resguardoId > 0) $detalle['vista_resguardo_individual'] = true;
     if (!$detalle) { Flasher::error('El resguardante solicitado no existe.'); Redirect::to('resguardos'); }
     $detalle['bienes_asignados'] = count($detalle['asignaciones']);
     $this->setTitle('Detalle de resguardo');

@@ -11,12 +11,18 @@ class InventoryController extends Controller
     $user = get_user();
     $user = is_array($user) ? $user : null;
     $this->addToData('can_create_goods', $this->hasPermission('bienes-crear', $user));
+    $this->addToData('can_view_goods', $this->hasPermission('bienes-consultar', $user));
+    // Identificar forma parte de la consulta de bienes; no requiere un permiso
+    // adicional para que el menú no quede parcialmente visible.
+    $this->addToData('can_identify_goods', $this->hasPermission('bienes-consultar', $user));
     $this->addToData('can_update_goods', $this->hasPermission('bienes-actualizar', $user));
     $this->addToData('can_manage_goods', $this->hasPermission('bienes-crear', $user) || $this->hasPermission('bienes-actualizar', $user));
     $this->addToData('can_activate_goods', $this->hasPermission('bienes-activar', $user));
     $this->addToData('can_deactivate_goods', $this->hasPermission('bienes-desactivar', $user));
     $this->addToData('can_inactivate_goods', $this->hasPermission('bienes-activar', $user) && $this->hasPermission('bienes-desactivar', $user));
     $this->addToData('can_print_goods', $this->hasPermission('bienes-imprimir', $user));
+    // La acción QR pertenece al permiso existente "Imprimir bienes".
+    $this->addToData('can_view_qr', $this->hasPermission('bienes-imprimir', $user));
     $this->addToData('can_create_transfer', $this->hasPermission('traspasos-crear', $user));
     $this->addToData('can_view_catalogs', $this->hasPermission('catalogos-consultar', $user));
     $this->addToData('can_create_catalogs', $this->hasPermission('catalogos-crear', $user));
@@ -35,6 +41,7 @@ class InventoryController extends Controller
     $this->addToData('can_view_transfers', $this->hasPermission('traspasos-consultar', $user));
     $this->setEngine('twig');
     $this->addToData('csrf', (new Csrf())->get_token());
+    $this->addToData('active_tab_token', BeeTabSession::currentToken());
     $currentUser = get_user();
     $this->addToData('current_user', is_array($currentUser) ? $currentUser : null);
     $this->addToData('flash_html', Flasher::flash());

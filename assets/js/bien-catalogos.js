@@ -26,14 +26,14 @@
   const cargarGrupos = keep => {
     const selected = keep ? grupo?.value : '';
     poblar(grupo, opcionesGrupo, option => option.dataset.generico === generico?.value && (option.dataset.activo !== '0' || option.value === selected), keep);
-    if (grupo) { grupo.disabled = !generico?.value; grupo.options[0].textContent = generico?.value ? 'Seleccionar...' : 'Seleccione primero un Activo Genérico'; }
+    if (grupo) { grupo.disabled = !generico?.value; grupo.options[0].textContent = !generico?.value ? 'Seleccione primero un Activo Genérico' : (grupo.options.length > 1 ? 'Seleccionar...' : 'No hay grupos registrados para este activo genérico'); }
     const genericActive = generico?.selectedOptions[0]?.dataset.activo !== '0';
     const add = document.querySelector('#agregarGrupoBtn'); if (add) add.disabled = !generico?.value || !genericActive;
   };
   const cargarEspecificos = keep => {
     const selected = keep ? especifico?.value : '';
     poblar(especifico, opcionesEspecifico, option => option.dataset.grupo === grupo?.value && (option.dataset.activo !== '0' || option.value === selected), keep);
-    if (especifico) { especifico.disabled = !grupo?.value; especifico.options[0].textContent = grupo?.value ? 'Seleccionar...' : 'Seleccione primero un Grupo del Activo'; }
+    if (especifico) { especifico.disabled = !grupo?.value; especifico.options[0].textContent = !grupo?.value ? 'Seleccione primero un Grupo del Activo' : (especifico.options.length > 1 ? 'Seleccionar...' : 'No hay activos específicos registrados para este grupo'); }
     const groupActive = grupo?.selectedOptions[0]?.dataset.activo !== '0';
     const add = document.querySelector('#agregarEspecificoBtn'); if (add) add.disabled = !grupo?.value || !groupActive;
   };
@@ -99,6 +99,11 @@
     if (select) select.value = String(id);
     return option;
   };
+  const seleccionarYDisparar = (select, id) => {
+    if (!select) return;
+    select.value = String(id);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  };
   const municipality = document.querySelector('#municipioUbicacion');
   const locality = document.querySelector('#localidadUbicacion');
   const addLocation = (row, selectMunicipality) => {
@@ -119,39 +124,47 @@
       if (error) error.textContent = '';
       if (submit) submit.disabled = true;
       try {
+        if (window.bienRefreshCsrf) await window.bienRefreshCsrf();
         const response = await fetch(quickForm.action, { method: 'POST', body: new FormData(quickForm), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
         const result = await response.json();
         if (!response.ok || !result.ok) throw new Error(result.error || 'No fue posible guardar el registro.');
         const row = result.registro;
+        const idFields = { generico: 'id_activo_generico', grupo: 'id_grupo_activo', especifico: 'id_activo_especifico', marca: 'id_marca', modelo: 'id_modelo', material: 'id_material', color: 'id_color', municipio: 'id_ubicacion', localidad: 'id_ubicacion' };
+        const idField = idFields[quickForm.dataset.bienQuickAdd];
+        const nombreValido = quickForm.dataset.bienQuickAdd === 'municipio' || quickForm.dataset.bienQuickAdd === 'localidad' ? String(row?.localidad || '').trim() : String(row?.nombre || '').trim();
+        if (!row || !idField || !row[idField] || !nombreValido || (row.activo !== undefined && Number(row.activo) !== 1)) throw new Error('El catálogo no pudo verificarse después de guardarse. Intenta nuevamente.');
         switch (quickForm.dataset.bienQuickAdd) {
           case 'generico':
             appendOption(generico, row.id_activo_generico, row.nombre);
-            generico.value = row.id_activo_generico;
-            cargarGrupos(false); cargarEspecificos(false);
+            appendOption(modalGrupoGenerico, row.id_activo_generico, row.nombre, { activo: '1' });
+            appendOption(modalEspecificoGenerico, row.id_activo_generico, row.nombre, { activo: '1' });
+            seleccionarYDisparar(generico, row.id_activo_generico);
             break;
           case 'grupo':
             if (!opcionesGrupo.some(option => option.value === String(row.id_grupo_activo))) opcionesGrupo.push(makeOption(row.id_grupo_activo, row.nombre, { generico: row.id_activo_generico }));
             appendOption(gruposData, row.id_grupo_activo, row.nombre, { generico: row.id_activo_generico });
             appendOption(grupo, row.id_grupo_activo, row.nombre, { generico: row.id_activo_generico });
-            generico.value = row.id_activo_generico;
-            cargarGrupos(false); grupo.value = row.id_grupo_activo; cargarEspecificos(false);
+            seleccionarYDisparar(generico, row.id_activo_generico);
+            seleccionarYDisparar(grupo, row.id_grupo_activo);
             break;
           case 'especifico':
             if (!opcionesEspecifico.some(option => option.value === String(row.id_activo_especifico))) opcionesEspecifico.push(makeOption(row.id_activo_especifico, row.nombre, { grupo: row.id_grupo_activo }));
             appendOption(especificosData, row.id_activo_especifico, row.nombre, { grupo: row.id_grupo_activo });
             appendOption(especifico, row.id_activo_especifico, row.nombre, { grupo: row.id_grupo_activo });
-            generico.value = modalEspecificoGenerico.value;
-            cargarGrupos(false); grupo.value = row.id_grupo_activo; cargarEspecificos(false); especifico.value = row.id_activo_especifico;
+            seleccionarYDisparar(generico, modalEspecificoGenerico.value);
+            seleccionarYDisparar(grupo, row.id_grupo_activo);
+            seleccionarYDisparar(especifico, row.id_activo_especifico);
             break;
           case 'marca':
             addSimpleCatalogEntry(marca, row.id_marca, row.nombre);
-            cargarModelos(false);
+            addSimpleCatalogEntry(document.querySelector('#nuevoModeloMarca'), row.id_marca, row.nombre, 'activo', '1');
+            seleccionarYDisparar(marca, row.id_marca);
             break;
           case 'modelo':
             if (!opcionesModelo.some(option => option.value === String(row.id_modelo))) opcionesModelo.push(makeOption(row.id_modelo, row.nombre, { marca: row.id_marca, activo: '1' }));
             addSimpleCatalogEntry(modelo, row.id_modelo, row.nombre, 'marca', row.id_marca);
-            cargarModelos(true);
-            modelo.value = String(row.id_modelo);
+            seleccionarYDisparar(marca, row.id_marca);
+            seleccionarYDisparar(modelo, row.id_modelo);
             break;
           case 'material':
             addSimpleCatalogEntry(document.querySelector('#materialBien'), row.id_material, row.nombre);

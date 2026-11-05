@@ -129,7 +129,7 @@ class TraspasoDocumentService
     $exp = TraspasoModel::detalle($traspasoId, $pdo);
     if (!$exp || !in_array($exp['estado'], ['PENDIENTE_VALIDACION','VALIDADO'], true)) throw new RuntimeException('Solo se generan o actualizan documentos en un expediente activo y no completado.');
     if (!$exp['bienes']) throw new RuntimeException('El expediente no contiene bienes.');
-    $creados=[];$formatHashes=[];$generatedDocs=[];$tarjetaPorBien=[];$resguardoEquipoPorBien=[];
+    $creados=[];$formatHashes=[];$generatedDocs=[];$tarjetaPorBien=[];$resguardoEquipoPorBien=[];$operationId='traspaso-'.$traspasoId.'-docs-'.bin2hex(random_bytes(4));
     foreach($exp['eventos'] as $event){$meta=$event['metadatos']??[];if($event['tipo_evento']==='GENERACION_DOCUMENTO'){$documentId=(int)($meta['documento']??0);if($documentId){$generatedDocs[$documentId]=true;if(isset($meta['formato_hash']))$formatHashes[$documentId]=(string)$meta['formato_hash'];}}elseif($event['tipo_evento']==='EDICION_TARJETA_RESGUARDO'){$bienId=(int)($meta['bien']??0);if($bienId)$tarjetaPorBien[$bienId]=$meta['campos']??[];}elseif($event['tipo_evento']==='EDICION_RESGUARDO_EQUIPO'){$bienId=(int)($meta['bien']??0);if($bienId)$resguardoEquipoPorBien[$bienId]=$meta['campos']??[];}}
     foreach ($exp['bienes'] as $line) {
       $bien = BienModel::porId((int) $line['id_bien']);
@@ -155,14 +155,15 @@ class TraspasoDocumentService
       $bien['unidad_nombre'] = $exp['unidad_destino_nombre'];
       $bien['codigo_ua'] = $exp['unidad_destino_codigo'];
       $bien['traspaso_motivo'] = $exp['motivo'] ?? null;
-      $bien['traspaso_observaciones'] = $exp['observaciones'] ?? null;
+      // Las observaciones del formato pertenecen al bien, no al movimiento.
+      $bien['traspaso_observaciones'] = $bien['observaciones'] ?? null;
       $bien['jerarquia_administrativa'] = CatalogoModel::jerarquiaUnidad((int) $exp['id_unidad_destino']);
       $origenId=(int)($line['id_resguardante_origen']??0);$origen=$origenId?ResguardanteModel::porId($origenId):[];
       if($origen){$bien['resguardante_origen_nombre']=$origen['nombre_completo']??$bien['resguardante_origen_nombre'];$bien['resguardante_origen_csp']=$origen['csp']??($line['resguardante_origen_csp']??null);}
       else{$bien['resguardante_origen_csp']=$line['resguardante_origen_csp']??null;}
       $bien['fecha_documento']=$fechaBaja;
       $bien['fecha_retiro']=$fechaBaja;
-      $camposBaja=self::camposBajaDesdeEventos($exp['eventos'],(int)$bien['id_bien'],(string)($exp['observaciones']??''));
+      $camposBaja=self::camposBajaDesdeEventos($exp['eventos'],(int)$bien['id_bien'],(string)($bien['observaciones']??''));
       $bien['traspaso_observaciones']=$camposBaja['observaciones'];
       $bien['ccp_baja']=$camposBaja['ccp'];
       if (empty($line['ubicacion_sin_cambio']) && !empty($line['id_ubicacion_destino'])) {
@@ -195,7 +196,7 @@ class TraspasoDocumentService
         if ($archivoCreado !== null) $archivoCreado($full);
         $id = null;
         try {
-          $id = TraspasoModel::generarDocumento($traspasoId, $tipo, str_replace(DIRECTORY_SEPARATOR, '/', $relative), $tipo . '-' . ($bien['clave_interna'] ?: $bien['id_bien']) . '.pdf', hash('sha256',$bytes), strlen($bytes), $usuarioId, (int) $bien['id_bien'], $document['anterior']??null, $document['metadata']??[], $pdo);
+          $id = TraspasoModel::generarDocumento($traspasoId, $tipo, str_replace(DIRECTORY_SEPARATOR, '/', $relative), $tipo . '-' . ($bien['clave_interna'] ?: $bien['id_bien']) . '.pdf', hash('sha256',$bytes), strlen($bytes), $usuarioId, (int) $bien['id_bien'], $document['anterior']??null, $document['metadata']??[], $pdo, $operationId);
         } catch (Throwable $e) { @unlink($full); throw $e; }
         $creados[] = $id;
       }
@@ -261,7 +262,8 @@ class TraspasoDocumentService
   public static function camposTarjetaDesdeExpediente(array $exp,array $line,array $doc):array
   {
     $b=BienModel::porId((int)$line['id_bien']);if(!$b)return [];
-    $b['jerarquia_administrativa']=CatalogoModel::jerarquiaUnidad((int)$exp['id_unidad_destino']);$b['codigo_ua']=$exp['unidad_destino_codigo']??null;$b['traspaso_observaciones']=$exp['observaciones']??null;
+    $b['observaciones']=array_key_exists('observaciones',$line)?$line['observaciones']:$b['observaciones'];
+    $b['jerarquia_administrativa']=CatalogoModel::jerarquiaUnidad((int)$exp['id_unidad_destino']);$b['codigo_ua']=$exp['unidad_destino_codigo']??null;$b['traspaso_observaciones']=$b['observaciones']??null;
     if(empty($line['ubicacion_sin_cambio'])&&!empty($line['id_ubicacion_destino'])){$b['municipio']=$line['municipio_destino']??null;$b['localidad']=$line['localidad_destino']??null;$b['ubicacion_fisica']=$line['ubicacion_fisica_destino']??null;}
     return self::camposTarjeta($b,['fecha_asignacion'=>substr((string)($doc['fecha_carga']??''),0,10)]);
   }

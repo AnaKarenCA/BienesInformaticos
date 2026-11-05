@@ -33,6 +33,59 @@
     mostrarNombreSeleccionado(selector);
   });
 
+  const initialInput = document.querySelector('[data-resguardante-inicial]');
+  const initialId = document.querySelector('#bienResguardanteId');
+  const initialCsp = document.querySelector('#bienResguardanteCsp');
+  const initialResults = document.querySelector('#bienResguardanteResultados');
+  const initialStatus = document.querySelector('#estadoBusquedaResguardante');
+  const unidadSeleccionadaId = document.querySelector('#unidadSeleccionadaId');
+  let initialTimer;
+  let initialRequest;
+  const normalize = value => (value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+  const clearInitial = ({clearText = true} = {}) => { if (initialId) initialId.value = ''; if (initialCsp) initialCsp.value = ''; if (clearText && initialInput) initialInput.value = ''; initialInput?.classList.remove('is-invalid'); initialInput?.removeAttribute('aria-invalid'); initialInput?.parentElement?.parentElement?.querySelectorAll('.bien-field-error').forEach(node => node.remove()); };
+  const setInitialStatus = message => { if (initialStatus) initialStatus.textContent = message || ''; };
+  const showInitialResults = results => {
+    if (!initialResults || !initialInput) return;
+    initialResults.replaceChildren();
+    results.slice(0, 3).forEach(item => {
+      const option = document.createElement('button'); option.type = 'button'; option.className = 'list-group-item list-group-item-action'; option.setAttribute('role', 'option');
+      const strong = document.createElement('strong'); strong.textContent = `${item.csp || ''} - ${item.nombre_completo || ''}`;
+      const small = document.createElement('small'); small.className = 'd-block text-muted'; small.textContent = `${item.unidad_codigo || ''}${item.unidad_nombre ? ` · ${item.unidad_nombre}` : ''}`;
+      option.append(strong, small);
+      option.addEventListener('click', () => { initialInput.value = `${item.csp || ''} - ${item.nombre_completo || ''}`; initialId.value = item.id_resguardante || ''; initialCsp.value = item.csp || ''; initialInput.classList.remove('is-invalid'); initialResults.hidden = true; initialInput.setAttribute('aria-expanded', 'false'); });
+      initialResults.append(option);
+    });
+    initialResults.hidden = results.length === 0; initialInput.setAttribute('aria-expanded', results.length ? 'true' : 'false');
+  };
+  if (initialInput) {
+    initialInput.addEventListener('input', () => {
+      // Al escribir sólo se invalida la selección previa: el texto tecleado
+      // debe permanecer para poder consultar CSP o nombre.
+      clearInitial({ clearText: false }); clearTimeout(initialTimer); initialRequest?.abort();
+      const unidadId = Number(unidadSeleccionadaId?.value || 0);
+      const query = initialInput.value.trim();
+      if (!unidadId) { showInitialResults([]); setInitialStatus('Selecciona primero la Unidad Administrativa del bien.'); return; }
+      setInitialStatus('Sólo se muestran resguardantes de la Unidad Administrativa seleccionada.');
+      if (query.length < 2) { showInitialResults([]); return; }
+      initialTimer = setTimeout(async () => { try { initialRequest = new AbortController(); const url = new URL(initialInput.dataset.searchUrl, window.location.href); url.searchParams.set('q', query); url.searchParams.set('id_unidad', String(unidadId)); const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: initialRequest.signal }); const data = await response.json(); showInitialResults(data.success ? (data.results || []) : []); setInitialStatus(data.success && data.results?.length ? 'Sólo se muestran resguardantes de la Unidad Administrativa seleccionada.' : (data.message || 'No hay resguardantes registrados en esta Unidad Administrativa.')); } catch (error) { if (error.name !== 'AbortError') { showInitialResults([]); setInitialStatus('No fue posible consultar resguardantes.'); } } }, 200);
+    });
+    document.addEventListener('click', event => { if (!initialResults?.contains(event.target) && event.target !== initialInput) { initialResults?.replaceChildren(); if (initialResults) initialResults.hidden = true; initialInput.setAttribute('aria-expanded', 'false'); } });
+  }
+
+  document.addEventListener('bien:unidad-cambiada', event => {
+    initialRequest?.abort();
+    clearTimeout(initialTimer);
+    clearInitial();
+    showInitialResults([]);
+    const valido = !!event.detail?.valido && Number(event.detail?.id || 0) > 0;
+    if (initialInput) {
+      initialInput.disabled = !valido;
+      if (valido) initialInput.removeAttribute('disabled');
+      else initialInput.setAttribute('disabled', 'disabled');
+    }
+    setInitialStatus(valido ? 'Sólo se muestran resguardantes de la Unidad Administrativa seleccionada.' : 'Selecciona primero la Unidad Administrativa del bien.');
+  });
+
   document.querySelector('[data-confirm-transfer]')?.addEventListener('submit', event => {
     if (!window.confirm('¿Confirmas reasignar cada bien al resguardante seleccionado y desactivar al resguardante actual?')) event.preventDefault();
   });
@@ -49,6 +102,13 @@
 
   modalElement.addEventListener('show.bs.modal', event => {
     const trigger = event.relatedTarget;
+    if (trigger?.hasAttribute('data-new-resguardante') && form.hasAttribute('data-resguardante-bien') && !Number(unidadSeleccionadaId?.value || 0)) {
+      event.preventDefault();
+      const ua = document.querySelector('#codigoUnidadManual');
+      if (ua) { ua.classList.add('is-invalid'); ua.scrollIntoView({ behavior: 'smooth', block: 'center' }); ua.focus({ preventScroll: true }); }
+      window.alert('Primero selecciona una Unidad Administrativa válida para el bien.');
+      return;
+    }
     alertBox.classList.add('d-none');
     alertBox.textContent = '';
     form.reset();
@@ -63,13 +123,38 @@
       form.querySelector('#resguardanteUnidad').value = trigger.dataset.unidad || '';
     } else {
       title.textContent = 'Agregar resguardante';
-      form.querySelector('#resguardanteUnidad').value = trigger?.dataset.unidadInicial || '';
+      const unit = form.querySelector('#resguardanteUnidad');
+      const unidadActual = String(unidadSeleccionadaId?.value || '');
+      unit.value = unidadActual;
+      const unitBien = form.querySelector('#resguardanteUnidadBien'); if (unitBien) unitBien.value = unidadActual;
+      const unitText = form.querySelector('#resguardanteUnidadTexto');
+      const codigo = document.querySelector('#codigoUnidadManual')?.value.trim() || trigger?.dataset.unidadCodigo || '';
+      const selectedText = document.querySelector('#estadoBusquedaUnidad')?.textContent.trim() || '';
+      const nombre = selectedText.startsWith('Unidad Administrativa seleccionada:') && selectedText.includes(' - ') ? selectedText.slice(selectedText.indexOf(' - ') + 3) : (trigger?.dataset.unidadNombre || '');
+      if (unitText) unitText.value = codigo && nombre ? `${codigo} - ${nombre}` : '';
     }
   });
+
+  const clearModalError = field => { field?.classList.remove('is-invalid'); field?.parentElement?.querySelectorAll('.bien-field-error').forEach(node => node.remove()); };
+  const validateModal = () => {
+    form.querySelectorAll('.bien-field-error').forEach(node => node.remove()); form.querySelectorAll('.is-invalid').forEach(field => clearModalError(field));
+    const checks = [
+      ['#resguardanteCsp', value => !/^\d{1,9}$/.test(value), 'El CSP es obligatorio y solo puede contener números.'],
+      ['#resguardanteNombre', value => !value, 'El nombre es obligatorio.'],
+      ['#resguardantePaterno', value => !value, 'El apellido paterno es obligatorio.'],
+      ['#resguardanteUnidad', value => !value, 'Selecciona una Unidad Administrativa válida.']
+    ];
+    const errors = []; checks.forEach(([selector, invalid, message]) => { const field = form.querySelector(selector); const value = String(field?.value || '').trim(); if (field && invalid(value)) errors.push({ field, message }); });
+    errors.forEach(({ field, message }) => { field.classList.add('is-invalid'); field.setAttribute('aria-invalid', 'true'); const feedback = document.createElement('div'); feedback.className = 'invalid-feedback d-block bien-field-error'; feedback.textContent = message; field.insertAdjacentElement('afterend', feedback); });
+    if (errors[0]) { errors[0].field.scrollIntoView({ behavior: 'smooth', block: 'center' }); errors[0].field.focus({ preventScroll: true }); return false; }
+    return true;
+  };
+  form.addEventListener('input', event => clearModalError(event.target)); form.addEventListener('change', event => clearModalError(event.target));
 
   form.addEventListener('submit', async event => {
     if (form.dataset.ajax !== '1') return;
     event.preventDefault();
+    if (!validateModal()) return;
     alertBox.classList.add('d-none');
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
@@ -78,17 +163,13 @@
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || 'No fue posible guardar el resguardante.');
       const record = result.resguardante;
-      const selector = document.querySelector('select[name="csp"]');
-      if (selector && record?.csp) {
-        let option = [...selector.options].find(item => item.value === record.csp);
-        if (!option) {
-          option = new Option(record.csp, record.csp);
-          selector.add(option);
-        }
-        option.textContent = record.csp;
-        option.dataset.nombre = record.nombre_completo || '';
-        selector.value = record.csp;
-        mostrarNombreSeleccionado(selector);
+      if (initialInput && record?.id_resguardante) {
+        initialInput.value = `${record.csp || ''} - ${record.nombre_completo || ''}`;
+        initialId.value = record.id_resguardante; initialCsp.value = record.csp || '';
+        initialInput.classList.remove('is-invalid');
+      } else {
+        const selector = document.querySelector('select[name="csp"]');
+        if (selector && record?.csp) { let option = [...selector.options].find(item => item.value === record.csp); if (!option) { option = new Option(record.csp, record.csp); selector.add(option); } option.textContent = record.csp; option.dataset.nombre = record.nombre_completo || ''; selector.value = record.csp; mostrarNombreSeleccionado(selector); }
       }
       bootstrap.Modal.getOrCreateInstance(modalElement).hide();
     } catch (error) {

@@ -20,7 +20,7 @@ class PaginationHandler extends Model
 	private $params     = [];
 	private $rows       = [];
 	private $offset;
-	private $limit      = 20;
+	private $limit      = 50;
 	private $pattern    = '';
 	private $pages      = 0;
 	private $page       = 0;
@@ -138,7 +138,7 @@ class PaginationHandler extends Model
 	 */
 	function setRecordsPerPage(int $rpp)
 	{
-		$this->limit = $rpp;
+		$this->limit = 50;
 	}
 
 	/**
@@ -235,12 +235,12 @@ class PaginationHandler extends Model
 		$htmlTag     = $this->isAjax === true ? 'button' : 'a';
 
 		// Crear el html de la paginación
-		$pagination  = '<ul class="mt-5 pagination bee-pagination-wrapper ' . $this->alignment . '">';
+		$pagination  = '<nav class="app-pagination mt-5 bee-pagination-wrapper ' . $this->alignment . '" aria-label="Paginación"><ul class="pagination mb-0">';
 
 		// Botón de anterior
 		$pagination .= sprintf(
 			'<li class="page-item %s">
-				<%s class="page-link %s" data-page="%s" href="%s" title="Anterior">&laquo;</%s>
+				<%s class="page-link %s" data-page="%s" href="%s" title="Anterior">&laquo; Anterior</%s>
 			</li>',
 			$this->page == 1 ? 'disabled' : '',
 			$htmlTag,
@@ -265,6 +265,9 @@ class PaginationHandler extends Model
 					$start_page = max(1, $end_page - $this->maxItems + 1);
 				}
 			}
+			if ($start_page > 1) {
+				$pagination .= sprintf('<li class="page-item"><%s class="page-link %s" data-page="1" href="%s" title="Página 1">1</%s></li><li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li>', $htmlTag, $this->selector, build_url($this->pattern, [$this->variable => 1], false, false), $htmlTag);
+			}
 
 			for ($i = $start_page; $i <= $end_page; $i++) {
 				$pagination .= sprintf(
@@ -281,6 +284,7 @@ class PaginationHandler extends Model
 					$htmlTag
 				);
 			}
+			if ($end_page < $this->pages) $pagination .= '<li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li>';
 		} else {
 			for ($i = 1; $i <= $this->pages; $i++) {
 				$pagination .= sprintf(
@@ -302,7 +306,7 @@ class PaginationHandler extends Model
 		// Botón de siguiente
 		$pagination .= sprintf(
 			'<li class="page-item %s">
-				<%s class="page-link %s" data-page="%s" href="%s" title="Siguiente">&raquo;</%s>
+				<%s class="page-link %s" data-page="%s" href="%s" title="Siguiente">Siguiente &raquo;</%s>
 			</li>',
 			$this->page >= $this->pages ? 'disabled' : '',
 			$htmlTag,
@@ -323,7 +327,7 @@ class PaginationHandler extends Model
 			$this->start, 
 			$this->end, 
 			$this->total
-		);
+		) . '</nav>';
 
 		return $this->pagination;
 	}
@@ -359,12 +363,12 @@ class PaginationHandler extends Model
 	 * @param int $maxItems
 	 * @return array
 	 */
-	public static function paginate(string $sql, array $params = [], int $rpp = 20, string $selector = null, bool $isAjax = false, bool $shorten = false, int $maxItems = null)
+	public static function paginate(string $sql, array $params = [], int $rpp = 50, string $selector = null, bool $isAjax = false, bool $shorten = false, int $maxItems = null)
 	{
 		$self         = new self();
 		$self->query  = $sql;
 		$self->params = $params;
-		$self->limit  = $rpp;
+		$self->limit  = 50;
 		
 		// Nuevas configuraciones para el paginador
 		if ($selector !== null) {

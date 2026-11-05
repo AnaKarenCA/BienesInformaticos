@@ -18,6 +18,8 @@ class adminController extends Controller implements ControllerInterface
     $this->addToData('current_user', $user);
     $this->addToData('flash_html', Flasher::flash());
     $this->addToData('can_create_goods', $this->hasPermission('bienes-crear', $user));
+    $this->addToData('can_view_goods', $this->hasPermission('bienes-consultar', $user));
+    $this->addToData('can_identify_goods', $this->hasPermission('bienes-consultar', $user));
     $this->addToData('can_update_goods', $this->hasPermission('bienes-actualizar', $user));
     $this->addToData('can_manage_goods', $this->hasPermission('bienes-crear', $user) || $this->hasPermission('bienes-actualizar', $user));
     $this->addToData('can_activate_goods', $this->hasPermission('bienes-activar', $user));
@@ -43,22 +45,15 @@ class adminController extends Controller implements ControllerInterface
     foreach (['consultar' => 'usuarios-consultar', 'crear' => 'usuarios-crear', 'actualizar' => 'usuarios-actualizar', 'eliminar' => 'usuarios-eliminar', 'activar' => 'usuarios-activar', 'desactivar' => 'usuarios-desactivar', 'cerrar_sesion' => 'usuarios-cerrar-sesion'] as $action => $permission) $this->addToData('can_users_' . $action, $this->hasPermission($permission, $user));
     $this->addToData('can_view_roles', $this->hasPermission('roles-consultar', $user));
     $this->addToData('can_update_permissions', $this->hasPermission('permisos-actualizar', $user));
+    $this->addToData('can_view_audit', $this->hasPermission('auditoria-consultar', $user));
   }
   
   function index()
   {
-    $this->requirePermission('inicio-consultar');
-    $this->setEngine('twig');
-    $this->setTitle('Inicio');
-    $canViewGoods = $this->hasPermission('bienes-consultar');
-    $this->addToData('can_view_goods', $canViewGoods);
-    $this->addToData('resumen', $canViewGoods ? BienModel::resumen() : ['total' => 0, 'con_resguardante' => 0, 'pendientes' => 0]);
-    $this->addToData('recientes', $canViewGoods ? BienModel::recientes() : []);
-    $this->addToData('csrf', (new Csrf())->get_token());
-    $this->addToData('current_user', get_user());
-    $this->addToData('flash_html', Flasher::flash());
-    $this->setView('dashboard/index');
-    $this->render();
+    // Compatibilidad con marcadores y enlaces antiguos: el panel operativo
+    // canónico vive ahora en /inicio; las funciones administrativas siguen
+    // disponibles en /admin/{metodo}.
+    Redirect::to('inicio');
   }
 
   function perfil()
@@ -100,6 +95,7 @@ class adminController extends Controller implements ControllerInterface
 
       $section = (string) ($_POST['section'] ?? '');
       if ($section === 'contact') {
+        $beforeProfile = userModel::by_id($userId) ?: [];
         $email = trim((string) ($_POST['email'] ?? ''));
         $phone = trim((string) ($_POST['telefono'] ?? ''));
         $length = function ($value) { return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value); };
@@ -109,6 +105,8 @@ class adminController extends Controller implements ControllerInterface
         if ($email !== '' && userModel::query('SELECT id FROM bee_users WHERE email = :email AND id <> :id LIMIT 1', ['email' => $email, 'id' => $userId])) throw new Exception('Ese correo electrónico ya está registrado en otra cuenta.');
         $changes = ['email' => $email, 'telefono' => $phone];
         if (!userModel::update_by_id($userId, $changes)) throw new Exception('No se pudieron guardar los datos de contacto.');
+        $afterProfile = userModel::by_id($userId) ?: [];
+        $this->auditUpdate('bee_users', (string) $userId, $this->safeUserAuditFields($beforeProfile), $this->safeUserAuditFields($afterProfile), 'Actualización de datos de contacto del perfil.');
         Flasher::success('¿Desea guardar los cambios?');
       } elseif ($section === 'password') {
         $passwordResponseCode = 'validation_error';
@@ -137,6 +135,7 @@ class adminController extends Controller implements ControllerInterface
         $newHash = password_hash($newPassword . AUTH_SALT, PASSWORD_BCRYPT);
         if (!is_string($newHash) || $newHash === '') throw new Exception('No se pudo proteger la nueva contraseña.');
         if (!userModel::update_by_id($userId, ['password' => $newHash])) throw new Exception('No se pudo actualizar la contraseña.');
+        $this->auditSafe(['accion' => 'UPDATE', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_users', 'id_registro' => (string) $userId, 'observaciones' => 'Se actualizaron las credenciales del perfil; no se registraron contraseñas ni hashes.']);
         $this->profilePasswordJsonResponse('success', 'La contraseña se ha cambiado exitosamente.', 200);
       } else {
         throw new Exception('La sección de perfil solicitada no es válida.');
@@ -201,6 +200,76 @@ class adminController extends Controller implements ControllerInterface
     $this->addToData('filters', ['q' => $search, 'activo' => $status]);
     $this->setView('usuarios/usuarios');
     $this->render();
+  }
+
+  /** Registro administrativo de auditoría: consulta paginada y de sólo lectura. */
+  function auditoria()
+  {
+    $this->requirePermission('auditoria-consultar');
+    $filters = [
+      'q' => trim((string)($_GET['q'] ?? '')), 'modulo' => trim((string)($_GET['modulo'] ?? '')), 'accion' => trim((string)($_GET['accion'] ?? '')), 'resultado' => trim((string)($_GET['resultado'] ?? '')),
+      'desde' => trim((string)($_GET['desde'] ?? '')), 'hasta' => trim((string)($_GET['hasta'] ?? '')), 'usuario' => trim((string)($_GET['usuario'] ?? '')),
+      'tabla' => trim((string)($_GET['tabla'] ?? '')), 'registro' => trim((string)($_GET['registro'] ?? '')),
+    ];
+    $this->setTitle('Registro de Auditoría del Sistema'); $this->setEngine('twig');
+    $audit = AuditLogModel::search($filters, max(1, (int)($_GET['pagina'] ?? 1)));
+    $audit = array_merge($audit, RecordPagination::normalizePage((int) $audit['page'], (int) $audit['total']));
+    $audit['links'] = RecordPagination::links((int) $audit['page'], (int) $audit['pages']);
+    $tableLabels = ['bee_users'=>'Usuarios','bee_roles'=>'Roles','bee_permisos'=>'Permisos','unidad_administrativa'=>'Unidades Administrativas','bien'=>'Bienes','resguardo'=>'Resguardos','resguardante'=>'Resguardantes','traspaso'=>'Traspasos','traspaso_documento'=>'Documentos','movimiento_bien'=>'Movimientos'];
+    foreach ($audit['items'] as &$item) {
+      $instant = new DateTimeImmutable((string)$item['occurred_at_utc'], new DateTimeZone('UTC'));
+      $localInstant = $instant->setTimezone(new DateTimeZone(date_default_timezone_get()));
+      $item['fecha_presentacion'] = $localInstant->format('d/m/Y H:i:s');
+      $item['fecha_presentacion_fecha'] = $localInstant->format('d/m/Y');
+      $item['fecha_presentacion_hora'] = $localInstant->format('H:i:s');
+      $item['accion_label'] = AuditLogger::label((string)$item['accion']); $item['modulo_label'] = ucfirst((string)$item['modulo']); $item['resultado_label'] = ['SUCCESS'=>'Exitoso','FAILED'=>'Fallido','DENIED'=>'Denegado'][$item['resultado']] ?? $item['resultado']; $item['tabla_label'] = $tableLabels[$item['tabla_seccion']] ?? (string)$item['tabla_seccion'];
+      $item['usuario_label'] = $item['usuario_snapshot'] ? $item['usuario_snapshot'].' (ID: '.(int)$item['id_usuario'].')' : 'No autenticado';
+      // Campo complementario: no se infiere una MAC a partir de la IP.
+      $item['mac_address'] = trim((string) ($item['mac_address'] ?? '')) ?: null;
+      $item['mac_label'] = $item['mac_address'] ?: 'No disponible';
+      $beforeValues = json_decode((string)($item['valores_antes'] ?? ''), true); $afterValues = json_decode((string)($item['valores_despues'] ?? ''), true);
+      $item['tiene_cambios'] = is_array($beforeValues) && is_array($afterValues) && count($beforeValues) > 0 && count($afterValues) > 0;
+      // En estas acciones la fila y la observación describen completamente el
+      // hecho auditado; no se ofrece una comparación redundante.
+      $sinComparacion = in_array((string)$item['accion'], ['UPDATE_TRANSFER', 'REPLACE_DOCUMENT'], true);
+      $item['tiene_detalle'] = !$sinComparacion && ($item['tiene_cambios'] || trim((string)$item['observaciones']) !== '' || !empty($item['operation_id']) || is_array($afterValues));
+    } unset($item);
+    $this->addToData('audit', $audit);
+    $this->addToData('audit_filters', $filters); $this->addToData('audit_actions', AuditLogModel::actions()); $this->addToData('audit_modules', AuditLogModel::modules()); $this->addToData('audit_action_modules', AuditLogger::actionModules());
+    $this->addToData('audit_action_labels', array_combine(AuditLogModel::actions(), array_map([AuditLogger::class, 'label'], AuditLogModel::actions())));
+    $this->setView('auditoria'); $this->render();
+  }
+
+  /** Detalle protegido; nunca modifica ni devuelve contenido binario. */
+  function auditoria_detalle()
+  {
+    $user = $this->requireActiveAccount();
+    if (!$this->hasPermission('auditoria-consultar', $user)) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok'=>false,'message'=>'No tienes permiso para consultar la auditoría.'], JSON_UNESCAPED_UNICODE); exit; }
+    $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT); $event = $id ? AuditLogModel::find((int)$id) : null;
+    if (!$event) { http_response_code(404); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok'=>false,'message'=>'No se encontró el evento solicitado.'], JSON_UNESCAPED_UNICODE); exit; }
+    // Los eventos históricos se conservan sin completar con consultas ARP
+    // posteriores. Sólo se presenta la instantánea que quedó almacenada.
+    $event['mac_address'] = trim((string) ($event['mac_address'] ?? '')) ?: null;
+    $event['mac_label'] = $event['mac_address'] ?: 'No disponible';
+    $event['accion_label'] = AuditLogger::label((string) $event['accion']);
+    foreach ($event['relacionados'] as &$related) $related['accion_label'] = AuditLogger::label((string) $related['accion']);
+    unset($related);
+    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store, private'); echo json_encode(['ok'=>true,'event'=>$event], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); exit;
+  }
+
+  /** Diagnóstico actual, disponible sólo para administración; no altera auditoría ni red. */
+  function auditoria_mac_diagnostico()
+  {
+    $user = $this->requireActiveAccount();
+    if (!$this->hasPermission('admin-access', $user)) {
+      http_response_code(403); header('Content-Type: application/json; charset=utf-8');
+      echo json_encode(['ok'=>false, 'message'=>'No tienes permiso para ejecutar diagnósticos técnicos.'], JSON_UNESCAPED_UNICODE); exit;
+    }
+    $ip = trim((string) ($_GET['ip'] ?? ''));
+    if (!class_exists('LocalMacResolver')) require_once __DIR__ . '/../classes/LocalMacResolver.php';
+    $diagnostic = LocalMacResolver::diagnose($ip);
+    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store, private');
+    echo json_encode(['ok'=>true, 'diagnostic'=>$diagnostic], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); exit;
   }
 
   /** Lista parcial para los filtros dinámicos de la vista de usuarios. */
@@ -295,6 +364,10 @@ class adminController extends Controller implements ControllerInterface
         ? strcasecmp((string) ($left['nombre'] ?? ''), (string) ($right['nombre'] ?? ''))
         : $leftOrder <=> $rightOrder;
     });
+    foreach ($matrix['roles'] as &$matrixRole) {
+      $matrixRole['is_global_admin'] = in_array('admin-access', array_column((new BeeRoleManager((string) $matrixRole['slug']))->getPermissions(), 'slug'), true);
+    }
+    unset($matrixRole);
     $selectedUserId = (int) ($_GET['usuario'] ?? 0);
     $selectedUser = null;
     $matrixUsers = userModel::users_for_matrix();
@@ -307,7 +380,7 @@ class adminController extends Controller implements ControllerInterface
     }
     $operationLabels = [
       'inicio-consultar' => 'Consultar inicio', 'bienes-consultar' => 'Consultar bienes',
-      'bienes-crear' => 'Crear bienes', 'bienes-actualizar' => 'Modificar bienes', 'bienes-activar' => 'Activar bienes', 'bienes-desactivar' => 'Desactivar bienes', 'bienes-imprimir' => 'Imprimir bienes (código QR)',
+      'bienes-crear' => 'Crear bienes', 'bienes-actualizar' => 'Modificar bienes', 'bienes-activar' => 'Activar bienes', 'bienes-desactivar' => 'Desactivar bienes', 'bienes-imprimir' => 'Imprimir bienes',
       'catalogos-consultar' => 'Consultar catálogos', 'catalogos-crear' => 'Crear catálogos',
       'catalogos-actualizar' => 'Modificar catálogos', 'catalogos-activar' => 'Activar catálogos', 'catalogos-desactivar' => 'Desactivar catálogos',
       'resguardos-consultar' => 'Consultar resguardos', 'movimientos-consultar' => 'Consultar movimientos',
@@ -315,7 +388,7 @@ class adminController extends Controller implements ControllerInterface
       'documentos-consultar' => 'Consultar documentos', 'documentos-generar' => 'Generar / descargar documentos PDF',
       'reportes-exportar' => 'Exportar / descargar reporte de inventario (PDF)',
       'usuarios-consultar' => 'Consultar usuarios', 'usuarios-crear' => 'Crear usuarios', 'usuarios-actualizar' => 'Modificar usuarios', 'usuarios-eliminar' => 'Eliminar usuarios', 'usuarios-activar' => 'Activar usuarios', 'usuarios-desactivar' => 'Desactivar usuarios', 'usuarios-cerrar-sesion' => 'Cerrar sesión de usuarios',
-      'roles-consultar' => 'Consultar roles y permisos', 'permisos-actualizar' => 'Modificar permisos de roles', 'admin-access' => 'Acceso total a Administración',
+      'roles-consultar' => 'Consultar roles y permisos', 'permisos-actualizar' => 'Modificar permisos de roles', 'auditoria-consultar' => 'Consultar auditoría del sistema', 'admin-access' => 'Acceso total a Administración',
     ];
     foreach ($matrix['permissions'] as &$permission) $permission['operacion'] = $operationLabels[(string) $permission['slug']] ?? 'Permiso';
     unset($permission);
@@ -331,10 +404,11 @@ class adminController extends Controller implements ControllerInterface
       'Bienes' => ['access' => ['bienes-consultar'], 'context' => 'Consulta y mantenimiento del inventario de bienes', 'permissions' => ['bienes-consultar', 'bienes-crear', 'bienes-actualizar', 'bienes-activar', 'bienes-desactivar', 'bienes-imprimir']],
       'Catálogos' => ['access' => ['catalogos-consultar'], 'context' => 'Consulta y mantenimiento de catálogos', 'permissions' => ['catalogos-consultar', 'catalogos-crear', 'catalogos-actualizar', 'catalogos-activar', 'catalogos-desactivar']],
       'Resguardos' => ['access' => ['resguardos-consultar'], 'context' => 'Consulta de resguardos', 'permissions' => ['resguardos-consultar']],
+      'Traspasos' => ['access' => ['traspasos-consultar'], 'context' => 'Expedientes, documentos y evidencias de traspaso', 'permissions' => ['traspasos-consultar', 'traspasos-crear', 'traspasos-modificar', 'traspasos-cancelar', 'traspasos-subir-documento', 'traspasos-autorizar', 'traspasos-rechazar', 'traspasos-ejecutar', 'traspasos-confirmar-entrega', 'traspasos-confirmar-recepcion', 'traspasos-generar-tarjeta', 'traspasos-generar-resguardo', 'traspasos-descargar-documentos', 'traspasos-regularizar-documentos']],
       'Movimientos' => ['access' => ['movimientos-consultar'], 'context' => 'Consulta del histórico de movimientos', 'permissions' => ['movimientos-consultar']],
       'Documentos' => ['access' => ['documentos-consultar'], 'context' => 'Consulta y generación/descarga de documentos PDF', 'permissions' => ['documentos-consultar', 'documentos-generar']],
       'Reportes' => ['access' => ['reportes-exportar'], 'context' => 'Exportación del reporte de inventario a PDF', 'permissions' => ['reportes-exportar']],
-      'Administración' => ['access' => ['usuarios-consultar', 'roles-consultar'], 'context' => 'Administración de usuarios, roles y permisos', 'permissions' => ['usuarios-consultar', 'usuarios-crear', 'usuarios-actualizar', 'usuarios-eliminar', 'usuarios-activar', 'usuarios-desactivar', 'usuarios-cerrar-sesion', 'roles-consultar', 'permisos-actualizar', 'admin-access']],
+      'Administración' => ['access' => ['usuarios-consultar', 'roles-consultar'], 'context' => 'Administración de usuarios, roles y permisos', 'permissions' => ['usuarios-consultar', 'usuarios-crear', 'usuarios-actualizar', 'usuarios-eliminar', 'usuarios-activar', 'usuarios-desactivar', 'usuarios-cerrar-sesion', 'roles-consultar', 'permisos-actualizar', 'auditoria-consultar', 'admin-access']],
     ];
     $permissionsBySlug = [];
     foreach ($matrix['permissions'] as $permission) $permissionsBySlug[(string) $permission['slug']] = $permission;
@@ -347,6 +421,43 @@ class adminController extends Controller implements ControllerInterface
           $mappedSlugs[] = $slug;
         }
       }
+      // Agrupa permisos que representan una misma acción visible sin perder sus slugs internos.
+      $groupDefinitions = [
+        'Actualizar / Modificar' => ['bienes-actualizar', 'catalogos-actualizar', 'traspasos-modificar'],
+        'Activar / Desactivar' => ['bienes-activar', 'bienes-desactivar', 'catalogos-activar', 'catalogos-desactivar'],
+      ];
+      $groupBySlug = [];
+      foreach ($groupDefinitions as $label => $slugs) foreach ($slugs as $slug) $groupBySlug[$slug] = $label;
+      $groupedRows = [];
+      $consumed = [];
+      $groupRows = [];
+      foreach ($section['permission_rows'] as $row) {
+        $slug = (string) $row['slug'];
+        if (isset($groupBySlug[$slug])) {
+          $label = $groupBySlug[$slug];
+          if (!isset($groupRows[$label])) {
+            $groupRows[$label] = ['id' => (int) $row['id'], 'nombre' => $label, 'matriz_nombre' => $label, 'descripcion' => '', 'permission_ids' => [], 'permission_slugs' => [], 'es_grupo' => true];
+            $groupedRows[] =& $groupRows[$label];
+          }
+          $groupRows[$label]['permission_ids'][] = (int) $row['id'];
+          $groupRows[$label]['permission_slugs'][] = $slug;
+          $groupRows[$label]['descripcion'] = trim($groupRows[$label]['descripcion'] . ' ' . (string) ($row['descripcion'] ?? ''));
+          $consumed[$slug] = true;
+        } else {
+          $row['matriz_nombre'] = $operationLabels[$slug] ?? $row['nombre'];
+          $row['permission_ids'] = [(int) $row['id']];
+          $row['permission_slugs'] = [$slug];
+          $row['es_grupo'] = false;
+          $groupedRows[] = $row;
+        }
+      }
+      unset($groupRows);
+      foreach ($groupedRows as &$displayRow) {
+        $displayRow['enabled_by_role'] = [];
+        foreach ($matrix['roles'] as $matrixRole) $displayRow['enabled_by_role'][(string) $matrixRole['slug']] = count(array_diff($displayRow['permission_ids'], $matrixRole['permisos_efectivos_ids'])) === 0;
+      }
+      unset($displayRow);
+      $section['permission_rows'] = $groupedRows;
       $section['access_by_role'] = [];
       foreach ($matrix['roles'] as $role) {
         $roleSlugs = [];
@@ -376,7 +487,7 @@ class adminController extends Controller implements ControllerInterface
     try {
       if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf'] ?? '')) throw new Exception('La solicitud de permisos no es válida.');
       $roleSlug = trim((string) ($_POST['rol'] ?? ''));
-      $permissionSlug = trim((string) ($_POST['permiso'] ?? ''));
+      $permissionSlugs = array_values(array_filter(array_map('trim', explode(',', (string) ($_POST['permiso'] ?? '')))));
       $enabled = $_POST['habilitado'] ?? null;
       if (!in_array($enabled, ['0', '1', 0, 1], true)) throw new Exception('El estado del permiso no es válido.');
       $roles = (new BeeRoleManager())->getRoles() ?: [];
@@ -385,17 +496,68 @@ class adminController extends Controller implements ControllerInterface
       if (!$roleExists) throw new Exception('El rol seleccionado no existe.');
       if ($roleSlug === 'admin') throw new Exception('Los permisos efectivos de este rol están protegidos y no pueden modificarse.');
       $permissions = userModel::permission_matrix()['permissions'];
-      $permissionExists = false;
-      foreach ($permissions as $permission) if (($permission['slug'] ?? '') === $permissionSlug) { $permissionExists = true; break; }
-      if (!$permissionExists) throw new Exception('El permiso seleccionado no existe.');
-      if (in_array($roleSlug, ['capturista', 'consultor'], true) && in_array($permissionSlug, ['admin-access', 'usuarios-consultar', 'usuarios-crear', 'usuarios-actualizar', 'usuarios-eliminar', 'usuarios-activar', 'usuarios-desactivar', 'usuarios-cerrar-sesion', 'roles-consultar', 'permisos-actualizar'], true) && (string) $enabled === '1') throw new Exception('Los perfiles Capturista y Consulta no pueden recibir acceso de administración.');
-      $manager = new BeeRoleManager($roleSlug);
-      $saved = (string) $enabled === '1' ? $manager->allow($permissionSlug) : $manager->deny($permissionSlug);
-      if (!$saved) throw new Exception('No se pudo actualizar la relación entre el rol y el permiso.');
+      if (!$permissionSlugs) throw new Exception('El permiso seleccionado no existe.');
+      foreach ($permissionSlugs as $permissionSlug) {
+        $permissionExists = false;
+        foreach ($permissions as $permission) if (($permission['slug'] ?? '') === $permissionSlug) { $permissionExists = true; break; }
+        if (!$permissionExists) throw new Exception('El permiso seleccionado no existe.');
+        if ($permissionSlug === 'admin-access' && (string) $enabled === '1') throw new Exception('El acceso total de Administración está reservado al rol Admin.');
+      }
+      $pdo = Db::connect(true);
+      $operationId = self::newAuditOperationId();
+      $pdo->beginTransaction();
+      $roleRow = $pdo->prepare('SELECT id, nombre, slug FROM bee_roles WHERE slug = :slug FOR UPDATE');
+      $roleRow->execute(['slug' => $roleSlug]);
+      $roleRow = $roleRow->fetch(PDO::FETCH_ASSOC);
+      if (!$roleRow) throw new Exception('El rol seleccionado no existe.');
+      foreach ($permissionSlugs as $permissionSlug) {
+        $permissionRow = $pdo->prepare('SELECT id, nombre, slug FROM bee_permisos WHERE slug = :slug LIMIT 1');
+        $permissionRow->execute(['slug' => $permissionSlug]);
+        $permissionRow = $permissionRow->fetch(PDO::FETCH_ASSOC);
+        if (!$permissionRow) throw new Exception('El permiso seleccionado no existe.');
+        $relation = $pdo->prepare('SELECT id FROM bee_roles_permisos WHERE id_role = :role AND id_permiso = :permission FOR UPDATE');
+        $relation->execute(['role' => $roleRow['id'], 'permission' => $permissionRow['id']]);
+        $exists = (bool) $relation->fetchColumn();
+        if ((string) $enabled === '1' && !$exists) {
+          $insert = $pdo->prepare('INSERT INTO bee_roles_permisos (id_role, id_permiso) VALUES (:role, :permission)');
+          $insert->execute(['role' => $roleRow['id'], 'permission' => $permissionRow['id']]);
+          AuditLogger::record(['accion' => 'CHANGE_PERMISSION', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_roles_permisos', 'id_registro' => (string) $roleRow['id'], 'operation_id' => $operationId, 'observaciones' => 'Se otorgó el permiso ' . $permissionSlug . ' al rol ' . $roleSlug . '.', 'valores_antes' => ['permitido' => false, 'permiso' => $permissionSlug], 'valores_despues' => ['permitido' => true, 'permiso' => $permissionSlug]], $pdo);
+        } elseif ((string) $enabled === '0' && $exists) {
+          $delete = $pdo->prepare('DELETE FROM bee_roles_permisos WHERE id_role = :role AND id_permiso = :permission');
+          $delete->execute(['role' => $roleRow['id'], 'permission' => $permissionRow['id']]);
+          AuditLogger::record(['accion' => 'CHANGE_PERMISSION', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_roles_permisos', 'id_registro' => (string) $roleRow['id'], 'operation_id' => $operationId, 'observaciones' => 'Se revocó el permiso ' . $permissionSlug . ' al rol ' . $roleSlug . '.', 'valores_antes' => ['permitido' => true, 'permiso' => $permissionSlug], 'valores_despues' => ['permitido' => false, 'permiso' => $permissionSlug]], $pdo);
+        }
+      }
+      $pdo->commit();
       $this->jsonResponse(true, 'Permiso actualizado.');
     } catch (Throwable $e) {
+      if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) $pdo->rollBack();
       $this->jsonResponse(false, $e->getMessage(), 422);
     }
+  }
+
+  function crear_rol()
+  {
+    $this->requireAdministratorRole('permisos-actualizar');
+    try {
+      if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf'] ?? '')) throw new Exception('La solicitud de creación de rol no es válida.');
+      $name = trim((string) ($_POST['nombre'] ?? ''));
+      $slugInput = trim((string) ($_POST['slug'] ?? ''));
+      if ($name === '' || mb_strlen($name, 'UTF-8') > 100) throw new Exception('El nombre del rol es obligatorio y no puede exceder 100 caracteres.');
+      $slugify = new Slugify(['separator' => '_']);
+      $slug = $slugify->slugify($slugInput);
+      if ($slug === '' || !preg_match('/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/', $slug)) throw new Exception('El slug debe contener minúsculas, números y separadores simples.');
+      $manager = new BeeRoleManager();
+      $manager->addRole($name, $slug);
+      // Un rol nuevo recibe únicamente el acceso base al inicio; no hereda permisos administrativos.
+      $newRole = new BeeRoleManager($slug);
+      if (!$newRole->allow('inicio-consultar')) throw new Exception('El rol se creó, pero no fue posible asignar el acceso inicial a Inicio.');
+      $createdRole = Model::list('bee_roles', ['slug' => $slug], 1) ?: [];
+      $this->auditSafe(['accion' => 'INSERT', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_roles', 'id_registro' => (string) ($createdRole['id'] ?? ''), 'observaciones' => 'Se creó el rol ' . $slug . '.', 'valores_despues' => ['nombre' => $name, 'slug' => $slug]]);
+      $this->auditSafe(['accion' => 'CHANGE_PERMISSION', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_roles_permisos', 'id_registro' => (string) ($createdRole['id'] ?? ''), 'observaciones' => 'Se asignó el permiso inicio-consultar al rol recién creado.', 'valores_antes' => ['permitido' => false, 'permiso' => 'inicio-consultar'], 'valores_despues' => ['permitido' => true, 'permiso' => 'inicio-consultar']]);
+      Flasher::success('Rol creado. Puede asignar el resto de permisos desde la matriz.');
+    } catch (Throwable $e) { Flasher::error($e->getMessage()); }
+    Redirect::to('admin/matriz-permisos');
   }
 
   function consultar_acceso_efectivo()
@@ -421,14 +583,14 @@ class adminController extends Controller implements ControllerInterface
 
     $operationLabels = [
       'inicio-consultar' => 'Consultar inicio', 'bienes-consultar' => 'Consultar bienes',
-      'bienes-crear' => 'Crear bienes', 'bienes-actualizar' => 'Modificar bienes', 'bienes-activar' => 'Activar bienes', 'bienes-desactivar' => 'Desactivar bienes', 'bienes-imprimir' => 'Imprimir bienes (código QR)',
+      'bienes-crear' => 'Crear bienes', 'bienes-actualizar' => 'Modificar bienes', 'bienes-activar' => 'Activar bienes', 'bienes-desactivar' => 'Desactivar bienes', 'bienes-imprimir' => 'Imprimir bienes',
       'catalogos-consultar' => 'Consultar catálogos', 'catalogos-crear' => 'Crear catálogos',
       'catalogos-actualizar' => 'Modificar catálogos', 'catalogos-activar' => 'Activar catálogos', 'catalogos-desactivar' => 'Desactivar catálogos',
       'resguardos-consultar' => 'Consultar resguardos', 'movimientos-consultar' => 'Consultar movimientos',
       'documentos-consultar' => 'Consultar documentos', 'documentos-generar' => 'Generar / descargar documentos PDF',
       'reportes-exportar' => 'Exportar / descargar reporte de inventario (PDF)',
       'usuarios-consultar' => 'Consultar usuarios', 'usuarios-crear' => 'Crear usuarios', 'usuarios-actualizar' => 'Modificar usuarios', 'usuarios-eliminar' => 'Eliminar usuarios', 'usuarios-activar' => 'Activar usuarios', 'usuarios-desactivar' => 'Desactivar usuarios', 'usuarios-cerrar-sesion' => 'Cerrar sesión de usuarios',
-      'roles-consultar' => 'Consultar roles y permisos', 'permisos-actualizar' => 'Modificar permisos de roles', 'admin-access' => 'Acceso total a Administración',
+      'roles-consultar' => 'Consultar roles y permisos', 'permisos-actualizar' => 'Modificar permisos de roles', 'auditoria-consultar' => 'Consultar auditoría del sistema', 'admin-access' => 'Acceso total a Administración',
     ];
     foreach ($matrix['permissions'] as &$permission) $permission['operacion'] = $operationLabels[(string) $permission['slug']] ?? 'Permiso';
     unset($permission);
@@ -441,7 +603,7 @@ class adminController extends Controller implements ControllerInterface
       'Movimientos' => ['permissions' => ['movimientos-consultar']],
       'Documentos' => ['permissions' => ['documentos-consultar', 'documentos-generar']],
       'Reportes' => ['permissions' => ['reportes-exportar']],
-      'Administración' => ['permissions' => ['usuarios-consultar', 'usuarios-crear', 'usuarios-actualizar', 'usuarios-eliminar', 'usuarios-activar', 'usuarios-desactivar', 'usuarios-cerrar-sesion', 'roles-consultar', 'permisos-actualizar', 'admin-access']],
+      'Administración' => ['permissions' => ['usuarios-consultar', 'usuarios-crear', 'usuarios-actualizar', 'usuarios-eliminar', 'usuarios-activar', 'usuarios-desactivar', 'usuarios-cerrar-sesion', 'roles-consultar', 'permisos-actualizar', 'auditoria-consultar', 'admin-access']],
     ];
     $permissionsBySlug = [];
     foreach ($matrix['permissions'] as $permission) $permissionsBySlug[(string) $permission['slug']] = $permission;
@@ -496,6 +658,8 @@ class adminController extends Controller implements ControllerInterface
       $this->requirePermission((int) $target['activo'] === 1 ? 'usuarios-desactivar' : 'usuarios-activar');
       $newState = (int) $target['activo'] === 1 ? 0 : 1;
       if (!userModel::update_by_id($targetId, ['activo' => $newState, 'auth_token' => $newState ? ($target['auth_token'] ?? null) : null])) throw new Exception('No se pudo actualizar el estado.');
+      $after = userModel::by_id($targetId) ?: [];
+      $this->auditSafe(['accion' => $newState ? 'ACTIVATE' : 'DEACTIVATE', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_users', 'id_registro' => (string) $targetId, 'observaciones' => $newState ? 'Usuario activado.' : 'Usuario desactivado.', 'valores_antes' => ['activo' => (int) $target['activo']], 'valores_despues' => ['activo' => (int) ($after['activo'] ?? $newState)]]);
       Flasher::success($newState ? 'Usuario activado.' : 'Usuario desactivado.');
     } catch (Throwable $e) { Flasher::error($e->getMessage()); }
     Redirect::to('admin/usuarios');
@@ -527,6 +691,8 @@ class adminController extends Controller implements ControllerInterface
       $duplicates = self::duplicateContactMessages($email, $phone, $targetId);
       if ($duplicates) throw new Exception(implode(' ', $duplicates));
       if (!userModel::update_by_id($targetId, ['nombre' => $fullName, 'apellido_paterno' => $paternal, 'apellido_materno' => $maternal, 'email' => $email, 'telefono' => $phone, 'rol' => $role])) throw new Exception('No se pudieron guardar los cambios.');
+      $after = userModel::by_id($targetId) ?: [];
+      $this->auditUpdate('bee_users', (string) $targetId, $this->safeUserAuditFields($target), $this->safeUserAuditFields($after), 'Actualización de datos de usuario.');
       if ($this->isAjaxRequest()) $this->jsonResponse(true, 'La información del usuario se actualizó.');
       Flasher::success('La información del usuario se actualizó.');
     } catch (Throwable $e) {
@@ -660,6 +826,7 @@ class adminController extends Controller implements ControllerInterface
         unset($password);
         throw new Exception('Hubo un problema al agregar el usuario.');
       }
+      $this->auditSafe(['accion' => 'INSERT', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_users', 'id_registro' => (string) $id, 'observaciones' => 'Se creó una cuenta de usuario.', 'valores_despues' => $this->safeUserAuditFields($user)]);
 
       $safeName = htmlspecialchars($fullName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
       $safeUsername = htmlspecialchars($username, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -789,6 +956,8 @@ class adminController extends Controller implements ControllerInterface
       $assignable = ['capturista', 'consultor'];
       if (!in_array($role, $assignable, true)) throw new Exception('El perfil seleccionado no se puede asignar.');
       if ((int) $target['activo'] !== 1 || !userModel::assign_role($targetId, $role)) throw new Exception('Solo se puede cambiar el perfil de una cuenta activa.');
+      $after = userModel::by_id($targetId) ?: [];
+      $this->auditUpdate('bee_users', (string) $targetId, ['rol' => (string) ($target['rol'] ?? '')], ['rol' => (string) ($after['rol'] ?? $role)], 'Actualización del rol de usuario.');
       if ($this->isAjaxRequest()) $this->jsonResponse(true, 'Rol del usuario actualizado.');
       Flasher::success('El perfil del usuario se actualizó.');
     } catch (Throwable $e) {
@@ -796,6 +965,37 @@ class adminController extends Controller implements ControllerInterface
       Flasher::error($e->getMessage());
     }
     Redirect::to('admin/usuarios');
+  }
+
+  /** Campos permitidos para auditoría de cuentas; nunca incluye password ni tokens. */
+  private function safeUserAuditFields(array $user): array
+  {
+    $fields = [];
+    foreach (['username', 'nombre', 'apellido_paterno', 'apellido_materno', 'email', 'telefono', 'rol', 'activo'] as $field) {
+      if (array_key_exists($field, $user)) $fields[$field] = $user[$field];
+    }
+    return $fields;
+  }
+
+  private function auditUpdate(string $tabla, string $id, array $antes, array $despues, string $observaciones = ''): void
+  {
+    if (AuditLogger::diff($antes, $despues) === []) return;
+    $this->auditSafe(['accion' => 'UPDATE', 'modulo' => 'administracion', 'tabla_seccion' => $tabla, 'id_registro' => $id, 'observaciones' => $observaciones, 'valores_antes' => $antes, 'valores_despues' => $despues]);
+  }
+
+  private function auditSafe(array $evento): void
+  {
+    try { AuditLogger::record($evento); }
+    catch (Throwable $auditError) {
+      if (function_exists('logger')) logger('No fue posible registrar auditoría administrativa: ' . $auditError->getMessage(), 'error');
+      throw new RuntimeException('La operación no pudo confirmarse como auditada. Verifica el registro de auditoría antes de continuar.', 0, $auditError);
+    }
+  }
+
+  private static function newAuditOperationId(): string
+  {
+    try { return bin2hex(random_bytes(16)); }
+    catch (Throwable $e) { return uniqid('audit_', true); }
   }
 
   private function isAjaxRequest(): bool

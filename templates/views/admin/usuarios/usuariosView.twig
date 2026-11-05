@@ -1,6 +1,6 @@
 {% include 'includes/admin/inventory-top.twig' %}
 <div id="usuariosNotifications" aria-live="polite"></div>
-<header class="bi-list-heading"><h1 class="h3 mb-1 bi-title">Todos los usuarios</h1><p class="text-muted mb-0">Consulta las cuentas y administra su estado y perfil.</p></header>
+<header class="bi-list-heading"><h1 class="h3 mb-0 bi-title">Todos los usuarios</h1></header>
 <div class="bi-list-controls bi-list-controls--filters mb-4">
   <form class="bi-list-filter-form" id="usuariosFilters" method="get" action="{{ get_base_url() }}admin/usuarios">
     <div class="catalog-global-search"><label class="visually-hidden" for="usuariosQ">Buscar usuario</label><input id="usuariosQ" class="form-control" name="q" value="{{ filters.q }}" placeholder="Usuario, nombre o correo"></div>

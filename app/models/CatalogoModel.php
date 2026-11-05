@@ -3,6 +3,15 @@
 /** Catálogos que alimentan el inventario patrimonial. */
 class CatalogoModel extends Model
 {
+  private static function ubicacionTieneEstadoMunicipio(): bool
+  {
+    static $tieneEstado = null;
+    if ($tieneEstado === null) {
+      $columnas = parent::query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ubicacion' AND COLUMN_NAME = 'municipio_activo' LIMIT 1");
+      $tieneEstado = (bool) $columnas;
+    }
+    return $tieneEstado;
+  }
   private static function unidadTieneColumnaActivo(): bool
   {
     static $tieneActivo = null;
@@ -113,6 +122,10 @@ class CatalogoModel extends Model
       if ($padreId < 1 || !self::unidadExiste($padreId)) throw new Exception('Selecciona una unidad padre existente.');
       if ($id && $padreId === $id) throw new Exception('Una unidad no puede ser su propia unidad padre.');
       if ($id && self::unidadEsDescendiente($padreId, $id)) throw new Exception('No puedes asignar como padre una unidad que depende de esta unidad.');
+      // No se puede elegir un padre inactivo nuevo. Se conserva una relación
+      // histórica ya existente para que editar otro dato no rompa la jerarquía.
+      $padreActual = $id ? (int) (self::unidadPorId($id)['id_padre'] ?? 0) : 0;
+      if (!self::unidadActivaOActual($padreId, $padreActual)) throw new Exception('La unidad padre seleccionada está inactiva. Selecciona una unidad activa o Sin unidad padre.');
       $datos['id_padre'] = $padreId;
     }
     if ($tipo === 'grupo' && !self::relacionValidaOActual('activo_generico', 'id_activo_generico', (int) ($datos['id_activo_generico'] ?? 0), 'grupo_activo', 'id_grupo_activo', 'id_activo_generico', $id)) throw new Exception('Selecciona un activo genérico existente y activo.');
@@ -138,37 +151,209 @@ class CatalogoModel extends Model
   {
     if (!isset(self::TIPOS[$tipo])) throw new Exception('Esta acción no está disponible para este catálogo.');
     if ($tipo === 'unidad' && !self::unidadTieneColumnaActivo()) throw new Exception('La base de datos actual no incluye estado para las unidades administrativas.');
-    if ($tipo === 'unidad' && parent::query('SELECT id_unidad FROM unidad_administrativa WHERE id_padre = :id LIMIT 1', ['id' => $id])) {
-      throw new Exception('No se puede cambiar el estado de esta unidad mientras tenga unidades dependientes.');
-    }
     $config = self::TIPOS[$tipo];
-    $fila = parent::list($config['tabla'], [$config['id'] => $id], 1);
-    if (!$fila) throw new Exception('El registro solicitado no existe.');
-    if ((int) $fila['activo'] === 1) {
-      $dependencias = [
-        'generico' => ['grupo_activo', 'id_activo_generico'],
-        'grupo' => ['activo_especifico', 'id_grupo_activo'],
-        'marca' => ['modelo', 'id_marca'],
-      ];
-      if (isset($dependencias[$tipo])) {
-        [$tabla, $campo] = $dependencias[$tipo];
-        if (parent::query("SELECT {$campo} FROM {$tabla} WHERE {$campo} = :id AND activo = 1 LIMIT 1", ['id' => $id])) {
-          throw new Exception('No se puede desactivar este registro mientras tenga elementos activos relacionados.');
+    $pdo = Db::connect(true);
+    $transaccionPropia = !$pdo->inTransaction();
+    if ($transaccionPropia) $pdo->beginTransaction();
+
+    try {
+      // Bloquea la fila del catálogo durante la validación y el cambio de estado.
+      // Los nombres de tabla/columna provienen exclusivamente de la whitelist TIPOS.
+      $consulta = $pdo->prepare("SELECT * FROM {$config['tabla']} WHERE {$config['id']} = :id FOR UPDATE");
+      $consulta->execute(['id' => $id]);
+      $fila = $consulta->fetch(PDO::FETCH_ASSOC) ?: null;
+      if (!$fila) throw new Exception('El registro solicitado no existe.');
+
+      if ((int) $fila['activo'] === 1) {
+        if ($tipo === 'unidad' && self::unidadTieneDependientes($id)) {
+          throw new Exception('No se puede desactivar esta unidad mientras tenga unidades dependientes.');
+        }
+        self::validarSinBienesActivos($tipo, $id, $fila);
+      } else {
+        // Reactivar conserva las reglas existentes de jerarquía, pero no aplica la
+        // restricción de bienes asociados solicitada únicamente para desactivar.
+        $padres = [
+          'grupo' => ['activo_generico', 'id_activo_generico'],
+          'especifico' => ['grupo_activo', 'id_grupo_activo'],
+          'modelo' => ['marca', 'id_marca'],
+        ];
+        if (isset($padres[$tipo])) {
+          [$tabla, $campo] = $padres[$tipo];
+          $padreId = (int) $fila[$campo];
+          if (!self::relacionActiva($tabla, $campo, $padreId)) throw new Exception('Activa primero el elemento superior relacionado antes de reactivar este registro.');
         }
       }
-    } else {
-      $padres = [
-        'grupo' => ['activo_generico', 'id_activo_generico'],
-        'especifico' => ['grupo_activo', 'id_grupo_activo'],
-        'modelo' => ['marca', 'id_marca'],
-      ];
-      if (isset($padres[$tipo])) {
-        [$tabla, $campo] = $padres[$tipo];
-        $padreId = (int) $fila[$campo];
-        if (!self::relacionActiva($tabla, $campo, $padreId)) throw new Exception('Activa primero el elemento superior relacionado antes de reactivar este registro.');
-      }
+
+      // MySQL/PDO puede devolver activo como la cadena "0" o "1"; convertir
+      // antes de negar evita que PHP trate "0" como una cadena verdadera y
+      // termine escribiendo el mismo estado en lugar de alternarlo.
+      $nuevoEstado = (int) !((int) ($fila['activo'] ?? 0));
+      $actualizar = $pdo->prepare("UPDATE {$config['tabla']} SET activo = :activo WHERE {$config['id']} = :id");
+      $actualizar->execute(['activo' => $nuevoEstado, 'id' => $id]);
+      $verificacion = $pdo->prepare("SELECT activo FROM {$config['tabla']} WHERE {$config['id']} = :id LIMIT 1");
+      $verificacion->execute(['id' => $id]);
+      if ((int) $verificacion->fetchColumn() !== $nuevoEstado) throw new Exception('No se pudo actualizar el estado del catálogo.');
+      // El controlador puede haber realizado una lectura previa en la misma
+      // conexión. En ese caso PDO ya está dentro de una transacción abierta;
+      // aun así esta operación de cambio de estado debe confirmar el UPDATE,
+      // de lo contrario la conexión termina revirtiéndolo silenciosamente.
+      if ($pdo->inTransaction()) $pdo->commit();
+      return true;
+    } catch (Throwable $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
+      throw $e;
     }
-    return parent::update($config['tabla'], [$config['id'] => $id], ['activo' => $fila['activo'] ? 0 : 1]);
+  }
+
+  /** Resumen agrupado de municipios; evita consultas N+1 en el catálogo de ubicaciones. */
+  public static function resumenUbicaciones(): array
+  {
+    $filas = self::administrar('ubicacion');
+    $resumen = [];
+    foreach ($filas as $fila) {
+      $nombre = (string) ($fila['municipio'] ?? '');
+      if (!isset($resumen[$nombre])) $resumen[$nombre] = ['municipio' => $nombre, 'total_localidades' => 0, 'localidades_activas' => 0, 'activo' => (int) ($fila['municipio_activo'] ?? 1) === 1];
+      $resumen[$nombre]['total_localidades']++;
+      if ((int) ($fila['activo'] ?? 0) === 1) $resumen[$nombre]['localidades_activas']++;
+    }
+    uasort($resumen, static fn($a, $b) => strnatcasecmp($a['municipio'], $b['municipio']));
+    return array_values($resumen);
+  }
+
+  /** Edita el nombre del municipio manteniendo sus localidades y relaciones actuales. */
+  public static function renombrarMunicipio(string $actual, string $nuevo): bool
+  {
+    $actual = trim(preg_replace('/\s+/u', ' ', $actual));
+    $nuevo = trim(preg_replace('/\s+/u', ' ', $nuevo));
+    if ($actual === '' || $nuevo === '') throw new Exception('El municipio es requerido.');
+    if (self::normalizarUnico($actual) === self::normalizarUnico($nuevo)) return true;
+    $existente = parent::query('SELECT id_ubicacion FROM ubicacion WHERE LOWER(TRIM(municipio)) = LOWER(TRIM(:municipio)) LIMIT 1', ['municipio' => $nuevo]);
+    if ($existente) throw new Exception('Ya existe un municipio con ese nombre.');
+    $pdo = Db::connect(true);
+    $stmt = $pdo->prepare('UPDATE ubicacion SET municipio = :nuevo WHERE municipio = :actual');
+    $stmt->execute(['nuevo' => $nuevo, 'actual' => $actual]);
+    return true;
+  }
+
+  /** Valida una transición municipal sin desactivar localidades en cascada. */
+  public static function validarEstadoMunicipio(string $municipio, bool $activar): bool
+  {
+    if ($activar) return true;
+    $filas = parent::query('SELECT COUNT(*) AS activos FROM ubicacion WHERE municipio = :municipio AND activo = 1', ['municipio' => $municipio]);
+    $activos = (int) ($filas[0]['activos'] ?? 0);
+    if ($activos > 0) throw new Exception("No puedes desactivar este municipio porque tiene {$activos} localidades activas asociadas. Desactiva primero sus localidades.");
+    return true;
+  }
+
+  public static function cambiarEstadoMunicipio(string $municipio): bool
+  {
+    if (!self::ubicacionTieneEstadoMunicipio()) throw new Exception('No fue posible actualizar el estado del municipio.');
+    $pdo = Db::connect(true);
+    if (!$pdo->inTransaction()) $pdo->beginTransaction();
+    try {
+      $consulta = $pdo->prepare('SELECT municipio_activo FROM ubicacion WHERE municipio = :municipio LIMIT 1 FOR UPDATE');
+      $consulta->execute(['municipio' => $municipio]);
+      $fila = $consulta->fetch(PDO::FETCH_ASSOC) ?: null;
+      if (!$fila) throw new Exception('El municipio solicitado no existe.');
+      $nuevoEstado = (int) !((int) $fila['municipio_activo']);
+      if ($nuevoEstado === 0) {
+        $activas = $pdo->prepare('SELECT COUNT(*) FROM ubicacion WHERE municipio = :municipio AND activo = 1');
+        $activas->execute(['municipio' => $municipio]);
+        $totalActivas = (int) $activas->fetchColumn();
+        if ($totalActivas > 0) throw new Exception("No puedes desactivar este municipio porque tiene {$totalActivas} localidades activas asociadas. Desactiva primero sus localidades.");
+      }
+      $actualizar = $pdo->prepare('UPDATE ubicacion SET municipio_activo = :estado WHERE municipio = :municipio');
+      $actualizar->execute(['estado' => $nuevoEstado, 'municipio' => $municipio]);
+      if ($pdo->inTransaction()) $pdo->commit();
+      return true;
+    } catch (Throwable $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
+      throw $e;
+    }
+  }
+
+  public static function municipioActivo(string $municipio): bool
+  {
+    if (!self::ubicacionTieneEstadoMunicipio()) return true;
+    $filas = parent::query('SELECT municipio_activo FROM ubicacion WHERE municipio = :municipio LIMIT 1', ['municipio' => $municipio]);
+    return (bool) ((int) ($filas[0]['municipio_activo'] ?? 0));
+  }
+
+  private static function unidadTieneDependientes(int $id): bool
+  {
+    return (bool) parent::query('SELECT id_unidad FROM unidad_administrativa WHERE id_padre = :id LIMIT 1', ['id' => $id]);
+  }
+
+  /**
+   * Cuenta bienes activos e inactivos antes de desactivar un catálogo.
+   * La whitelist mantiene fijos los identificadores SQL; ningún nombre proviene
+   * de la petición. Los inactivos se contabilizan para diagnóstico, pero nunca
+   * bloquean la operación.
+   */
+  public static function conteoBienesAsociados(string $tipo, int $id): array
+  {
+    $consultas = [
+      'generico' => [
+        'sql' => 'SELECT COALESCE(SUM(b.activo = 1), 0) AS activos, COALESCE(SUM(b.activo = 0), 0) AS inactivos FROM bien b INNER JOIN activo_especifico e ON e.id_activo_especifico = b.id_activo_especifico INNER JOIN grupo_activo g ON g.id_grupo_activo = e.id_grupo_activo WHERE g.id_activo_generico = :id',
+        'params' => ['id' => $id],
+      ],
+      'grupo' => [
+        'sql' => 'SELECT COALESCE(SUM(b.activo = 1), 0) AS activos, COALESCE(SUM(b.activo = 0), 0) AS inactivos FROM bien b INNER JOIN activo_especifico e ON e.id_activo_especifico = b.id_activo_especifico WHERE e.id_grupo_activo = :id',
+        'params' => ['id' => $id],
+      ],
+      'especifico' => [
+        'sql' => 'SELECT COALESCE(SUM(activo = 1), 0) AS activos, COALESCE(SUM(activo = 0), 0) AS inactivos FROM bien WHERE id_activo_especifico = :id',
+        'params' => ['id' => $id],
+      ],
+      'marca' => [
+        'sql' => 'SELECT COALESCE(SUM(b.activo = 1), 0) AS activos, COALESCE(SUM(b.activo = 0), 0) AS inactivos FROM bien b WHERE b.id_marca = :marca_directa OR EXISTS (SELECT 1 FROM modelo mo WHERE mo.id_modelo = b.id_modelo AND mo.id_marca = :marca_modelo)',
+        'params' => ['marca_directa' => $id, 'marca_modelo' => $id],
+      ],
+      'modelo' => [
+        'sql' => 'SELECT COALESCE(SUM(activo = 1), 0) AS activos, COALESCE(SUM(activo = 0), 0) AS inactivos FROM bien WHERE id_modelo = :id',
+        'params' => ['id' => $id],
+      ],
+      'material' => [
+        'sql' => 'SELECT COALESCE(SUM(activo = 1), 0) AS activos, COALESCE(SUM(activo = 0), 0) AS inactivos FROM bien WHERE id_material = :id',
+        'params' => ['id' => $id],
+      ],
+      'color' => [
+        'sql' => 'SELECT COALESCE(SUM(activo = 1), 0) AS activos, COALESCE(SUM(activo = 0), 0) AS inactivos FROM bien WHERE id_color = :id',
+        'params' => ['id' => $id],
+      ],
+      'estado' => [
+        'sql' => 'SELECT COALESCE(SUM(activo = 1), 0) AS activos, COALESCE(SUM(activo = 0), 0) AS inactivos FROM bien WHERE id_estado_uso = :id',
+        'params' => ['id' => $id],
+      ],
+      'ubicacion' => [
+        'sql' => 'SELECT COALESCE(SUM(activo = 1), 0) AS activos, COALESCE(SUM(activo = 0), 0) AS inactivos FROM bien WHERE id_ubicacion = :id',
+        'params' => ['id' => $id],
+      ],
+      'unidad' => [
+        'sql' => 'SELECT COALESCE(SUM(activo = 1), 0) AS activos, COALESCE(SUM(activo = 0), 0) AS inactivos FROM bien WHERE id_unidad = :id',
+        'params' => ['id' => $id],
+      ],
+    ];
+    if (!isset($consultas[$tipo])) return ['activos' => 0, 'inactivos' => 0];
+    $resultado = parent::query($consultas[$tipo]['sql'], $consultas[$tipo]['params']) ?: [];
+    $conteo = $resultado[0] ?? [];
+    return ['activos' => (int) ($conteo['activos'] ?? 0), 'inactivos' => (int) ($conteo['inactivos'] ?? 0)];
+  }
+
+  private static function validarSinBienesActivos(string $tipo, int $id, array $fila): void
+  {
+    $conteo = self::conteoBienesAsociados($tipo, $id);
+    if ($conteo['activos'] < 1) return;
+    $nombres = [
+      'generico' => 'este activo genérico', 'grupo' => 'este grupo del activo',
+      'especifico' => 'este activo específico', 'marca' => 'esta marca',
+      'modelo' => 'este modelo', 'material' => 'este material', 'color' => 'este color',
+      'estado' => 'este estado de uso', 'ubicacion' => 'esta ubicación', 'unidad' => 'esta unidad administrativa',
+    ];
+    $nombre = trim((string) ($fila['nombre'] ?? trim((string) ($fila['municipio'] ?? '') . ' ' . (string) ($fila['localidad'] ?? ''))));
+    $referencia = $nombre !== '' ? ' "' . $nombre . '"' : '';
+    $bienes = $conteo['activos'] === 1 ? '1 bien activo asociado' : $conteo['activos'] . ' bienes activos asociados';
+    throw new Exception('No se puede desactivar ' . ($nombres[$tipo] ?? 'este catálogo') . $referencia . ' porque tiene ' . $bienes . '.');
   }
 
   private static function relacionActiva(string $tabla, string $campoId, int $id): bool
@@ -195,7 +380,9 @@ class CatalogoModel extends Model
       'estado' => 'SELECT * FROM estado_uso ORDER BY nombre',
       'color' => 'SELECT * FROM color ORDER BY nombre',
       'material' => 'SELECT * FROM material ORDER BY nombre',
-      'ubicacion' => 'SELECT id_ubicacion, municipio, localidad, activo FROM ubicacion ORDER BY municipio, localidad, id_ubicacion',
+      'ubicacion' => self::ubicacionTieneEstadoMunicipio()
+        ? 'SELECT id_ubicacion, municipio, localidad, activo, municipio_activo FROM ubicacion ORDER BY municipio, localidad, id_ubicacion'
+        : 'SELECT id_ubicacion, municipio, localidad, activo, 1 AS municipio_activo FROM ubicacion ORDER BY municipio, localidad, id_ubicacion',
     ];
     if (!isset($consultas[$tipo])) throw new Exception('Catálogo no válido.');
     return parent::query($consultas[$tipo]) ?: [];
@@ -275,16 +462,18 @@ class CatalogoModel extends Model
   {
     if (!in_array($tipo, ['generico', 'grupo', 'especifico', 'marca', 'modelo', 'estado', 'color', 'material'], true)) return [];
     $config = self::TIPOS[$tipo];
-    $columnaNombre = in_array($tipo, ['color', 'material'], true) ? 'nombre_normalizado' : 'nombre';
-    $sql = 'SELECT * FROM ' . $config['tabla'] . ' WHERE ' . $columnaNombre . ' = :nombre';
     $nombre = trim(preg_replace('/\s+/u', ' ', (string) ($entrada['nombre'] ?? '')));
-    $params = ['nombre' => in_array($tipo, ['color', 'material'], true) ? self::normalizarUnico($nombre) : $nombre];
-    if ($tipo === 'grupo') { $sql .= ' AND id_activo_generico = :padre'; $params['padre'] = (int) ($entrada['id_activo_generico'] ?? 0); }
-    if ($tipo === 'especifico') { $sql .= ' AND id_grupo_activo = :padre'; $params['padre'] = (int) ($entrada['id_grupo_activo'] ?? 0); }
-    if ($tipo === 'modelo') { $sql .= ' AND id_marca = :padre'; $params['padre'] = (int) ($entrada['id_marca'] ?? 0); }
-    if ($excluirId) { $sql .= ' AND ' . $config['id'] . ' <> :excluir'; $params['excluir'] = $excluirId; }
-    $rows = parent::query($sql . ' ORDER BY activo DESC, ' . $config['id'] . ' ASC LIMIT 1', $params);
-    return $rows[0] ?? [];
+    $normalizado = self::normalizarUnico($nombre);
+    $rows = parent::query('SELECT * FROM ' . $config['tabla'] . ' ORDER BY activo DESC, ' . $config['id'] . ' ASC') ?: [];
+    foreach ($rows as $row) {
+      if ($excluirId && (int) $row[$config['id']] === $excluirId) continue;
+      if (self::normalizarUnico($row['nombre'] ?? '') !== $normalizado) continue;
+      if ($tipo === 'grupo' && (int) ($row['id_activo_generico'] ?? 0) !== (int) ($entrada['id_activo_generico'] ?? 0)) continue;
+      if ($tipo === 'especifico' && (int) ($row['id_grupo_activo'] ?? 0) !== (int) ($entrada['id_grupo_activo'] ?? 0)) continue;
+      if ($tipo === 'modelo' && (int) ($row['id_marca'] ?? 0) !== (int) ($entrada['id_marca'] ?? 0)) continue;
+      return $row;
+    }
+    return [];
   }
   public static function modelos(?int $marcaId = null, ?int $incluirId = null): array
   {
@@ -353,7 +542,7 @@ class CatalogoModel extends Model
   {
     $tieneActivo = self::unidadTieneColumnaActivo();
     $camposUnidad = $tieneActivo ? 'u.*' : 'u.*, 1 AS activo';
-    $unidades = parent::query("SELECT {$camposUnidad}, p.nombre AS padre_nombre, t.nombre AS tipo_nombre, t.campo_visual, EXISTS(SELECT 1 FROM unidad_administrativa dependiente WHERE dependiente.id_padre = u.id_unidad) AS tiene_dependientes FROM unidad_administrativa u LEFT JOIN unidad_administrativa p ON p.id_unidad = u.id_padre LEFT JOIN tipo_unidad_administrativa t ON t.clave_tipo = u.tipo ORDER BY u.codigo_ua IS NULL, u.codigo_ua, u.nombre") ?: [];
+    $unidades = parent::query("SELECT {$camposUnidad}, p.nombre AS padre_nombre, p.codigo_ua AS padre_codigo, p.tipo AS padre_tipo, t.nombre AS tipo_nombre, t.campo_visual, EXISTS(SELECT 1 FROM unidad_administrativa dependiente WHERE dependiente.id_padre = u.id_unidad) AS tiene_dependientes FROM unidad_administrativa u LEFT JOIN unidad_administrativa p ON p.id_unidad = u.id_padre LEFT JOIN tipo_unidad_administrativa t ON t.clave_tipo = u.tipo ORDER BY u.codigo_ua IS NULL, u.codigo_ua, u.nombre") ?: [];
     foreach ($unidades as &$unidad) {
       $unidad['estado_administrable'] = $tieneActivo;
       $unidad['tiene_dependientes'] = (bool) $unidad['tiene_dependientes'];
@@ -366,6 +555,52 @@ class CatalogoModel extends Model
   {
     $rows = parent::query('SELECT * FROM unidad_administrativa WHERE codigo_ua = :codigo LIMIT 1', ['codigo' => trim($codigo)]);
     return $rows ? $rows[0] : [];
+  }
+
+  /** Busca unidades activas por código o nombre, incluyendo unidades sin código. */
+  public static function buscarUnidades(string $termino, int $limite = 5): array
+  {
+    $termino = trim((string) preg_replace('/\s+/u', ' ', $termino));
+    if (mb_strlen($termino, 'UTF-8') < 2) return [];
+    $limite = max(1, min(10, $limite));
+    $literal = strtr($termino, ['!' => '!!', '%' => '!%', '_' => '!_']);
+    $patron = '%' . $literal . '%';
+    $candidatos = parent::query(
+      "SELECT u.id_unidad, u.codigo_ua, u.nombre, u.tipo, u.id_padre, u.activo
+       FROM unidad_administrativa u
+       WHERE u.activo = 1
+         AND (u.codigo_ua LIKE :codigo_busqueda ESCAPE '!' OR u.nombre LIKE :nombre_busqueda ESCAPE '!')
+       ORDER BY CASE
+         WHEN u.codigo_ua = :exacto_codigo THEN 0
+         WHEN u.nombre = :exacto_nombre THEN 1
+         WHEN u.codigo_ua LIKE :prefijo_codigo ESCAPE '!' THEN 2
+         WHEN u.nombre LIKE :prefijo_nombre ESCAPE '!' THEN 3
+         ELSE 4 END,
+         u.codigo_ua IS NULL, u.codigo_ua, u.nombre, u.id_unidad
+       LIMIT 60",
+      [
+        'codigo_busqueda' => $patron, 'nombre_busqueda' => $patron,
+        'exacto_codigo' => $termino, 'exacto_nombre' => $termino,
+        'prefijo_codigo' => $literal . '%', 'prefijo_nombre' => $literal . '%'
+      ]
+    ) ?: [];
+    $normalizado = self::normalizarBusquedaUnidad($termino);
+    $resultado = [];
+    $vistos = [];
+    foreach ($candidatos as $unidad) {
+      $id = (int) ($unidad['id_unidad'] ?? 0);
+      if (!$id || isset($vistos[$id])) continue;
+      $codigo = self::normalizarBusquedaUnidad((string) ($unidad['codigo_ua'] ?? ''));
+      $nombre = self::normalizarBusquedaUnidad((string) ($unidad['nombre'] ?? ''));
+      if (!str_contains($codigo, $normalizado) && !str_contains($nombre, $normalizado)) continue;
+      $administracion = self::jerarquiaUnidad($id);
+      unset($administracion['ruta']);
+      $unidad['administracion'] = $administracion;
+      $resultado[] = $unidad;
+      $vistos[$id] = true;
+      if (count($resultado) >= $limite) break;
+    }
+    return $resultado;
   }
 
   /** Busca únicamente por código oficial y devuelve un máximo de tres coincidencias activas. */
@@ -395,6 +630,50 @@ class CatalogoModel extends Model
     }
     unset($unidad);
     return $unidades;
+  }
+
+  /**
+   * Resultados ligeros para el autocompletado de unidad padre. La comparación
+   * final se normaliza en PHP (acentos/caso); la BD sólo limita candidatos.
+   */
+  public static function buscarUnidadesPadre(string $termino, ?int $unidadEditada = null, int $limite = 5): array
+  {
+    $termino = trim($termino);
+    if ($termino === '') return ['items' => [], 'has_more' => false];
+    $limite = max(1, min(5, $limite));
+    $activo = self::unidadTieneColumnaActivo() ? 'u.activo = 1' : '1 = 1';
+    $literal = strtr($termino, ['!' => '!!', '%' => '!%', '_' => '!_']);
+    $patron = '%' . $literal . '%';
+    $prefijo = $literal . '%';
+    $candidatos = parent::query(
+      "SELECT u.id_unidad, u.codigo_ua, u.nombre, u.tipo, p.nombre AS padre_nombre, p.codigo_ua AS padre_codigo,
+              t.nombre AS tipo_nombre
+       FROM unidad_administrativa u
+       LEFT JOIN unidad_administrativa p ON p.id_unidad = u.id_padre
+       LEFT JOIN tipo_unidad_administrativa t ON t.clave_tipo = u.tipo
+       WHERE {$activo} AND (u.codigo_ua LIKE :patron_codigo ESCAPE '!' OR u.nombre LIKE :patron_nombre ESCAPE '!')
+       ORDER BY CASE WHEN u.codigo_ua = :exacto THEN 0 WHEN u.codigo_ua LIKE :prefijo ESCAPE '!' THEN 1 ELSE 2 END,
+                u.codigo_ua IS NULL, u.codigo_ua, u.nombre LIMIT 60",
+      ['patron_codigo' => $patron, 'patron_nombre' => $patron, 'exacto' => $termino, 'prefijo' => $prefijo]
+    ) ?: [];
+    $normalizado = self::normalizarBusquedaUnidad($termino);
+    $items = [];
+    foreach ($candidatos as $unidad) {
+      $id = (int) $unidad['id_unidad'];
+      if ($unidadEditada && ($id === $unidadEditada || self::unidadEsDescendiente($id, $unidadEditada))) continue;
+      if (!str_contains(self::normalizarBusquedaUnidad((string) ($unidad['codigo_ua'] ?? '')), $normalizado)
+        && !str_contains(self::normalizarBusquedaUnidad((string) $unidad['nombre']), $normalizado)) continue;
+      $items[] = $unidad;
+    }
+    return ['items' => array_slice($items, 0, $limite), 'has_more' => count($items) > $limite];
+  }
+
+  private static function normalizarBusquedaUnidad(string $valor): string
+  {
+    $valor = self::normalizarUnico($valor);
+    if (class_exists('Normalizer')) $valor = Normalizer::normalize($valor, Normalizer::FORM_D);
+    $valor = preg_replace('/\p{Mn}+/u', '', $valor);
+    return strtr($valor, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
   }
   private static function unidadEsDescendiente(int $posibleDescendiente, int $ancestro): bool
   {
@@ -535,8 +814,21 @@ class CatalogoModel extends Model
       $tipo = $nivel['tipo'] ?? null;
       $tipoInfo = $tipo ? (self::tiposUnidadPorClave()[$tipo] ?? null) : null;
       $ruta[] = ['id_unidad' => (int) $nivel['id_unidad'], 'codigo_ua' => $nivel['codigo_ua'] ?? null, 'nombre' => $nombre, 'tipo' => $tipo, 'tipo_nombre' => $tipoInfo['nombre'] ?? 'Pendiente de asignar'];
-      $campoVisual = $tipoInfo['campo_visual'] ?? null;
-      if ($campoVisual !== null && array_key_exists($campoVisual, $niveles)) $niveles[$campoVisual] = $nombre;
+      // La posición en la cadena y campo_visual son metadatos de presentación
+      // históricos; la columna del formulario debe depender del tipo real.
+      // Así una SUBDIRECCION conserva su nivel aunque falten padres intermedios.
+      $campoVisualPorTipo = [
+        'SECRETARIA' => 'secretaria',
+        'SUBSECRETARIA' => 'subsecretaria',
+        'STAFF' => 'subsecretaria',
+        'DIRECCION' => 'direccion_secretaria',
+        'DIRECCION_AREA' => 'direccion_area',
+        'SUBDIRECCION' => 'subdireccion',
+        'DEPARTAMENTO' => 'departamento',
+        'OFICINA' => 'oficina'
+      ];
+      $campoVisual = $campoVisualPorTipo[strtoupper((string) $tipo)] ?? null;
+      if ($campoVisual !== null) $niveles[$campoVisual] = $nombre;
       $campoDetalle = $camposDetalle[strtoupper((string) $tipo)] ?? null;
       if ($campoDetalle !== null) {
         $nivelesDetalle[$campoDetalle]['codigo_ua'] = $nivel['codigo_ua'] ?? null;

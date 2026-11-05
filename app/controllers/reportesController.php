@@ -29,24 +29,40 @@ class reportesController extends InventoryController implements ControllerInterf
   public function documento($tipo = 'tarjeta', $id = null)
   {
     $this->can('documentos-generar');
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !Csrf::validate($_POST['csrf'] ?? '')) {
-      Flasher::error(get_bee_message(0));
-      Redirect::to('resguardos/' . ($tipo === 'resguardo' ? 'resguardo_equipo' : ($tipo === 'baja' ? 'baja_resguardante' : 'tarjeta')) . '/' . (int) $id);
+    $tipo = in_array((string) $tipo, ['tarjeta', 'resguardo', 'baja'], true) ? (string) $tipo : 'tarjeta';
+    $bienId = (int) $id;
+    // PRG: el PDF siempre se genera desde GET, nunca como respuesta directa
+    // a un POST, para evitar entradas reenviables en el historial.
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+      if (!Csrf::validate($_POST['csrf'] ?? '')) {
+        Flasher::error(get_bee_message(0));
+        Redirect::to('resguardos/' . ($tipo === 'resguardo' ? 'resguardo_equipo' : ($tipo === 'baja' ? 'baja_resguardante' : 'tarjeta')) . '/' . $bienId);
+      }
+      $observaciones = trim((string) ($_POST['observaciones'] ?? ''));
+      if ($tipo === 'baja' && ($_POST['confirmar_baja'] ?? '') === '1') {
+        try {
+          $this->can('bienes-desactivar');
+          ResguardoModel::darDeBaja($bienId, $_POST['fecha_baja'] ?? date('Y-m-d'), trim($_POST['motivo'] ?? ''), $observaciones, get_user() ?: null);
+        } catch (Exception $e) {
+          Flasher::error($e->getMessage());
+          Redirect::to('resguardos/baja_resguardante/' . $bienId);
+        }
+      }
+      $_SESSION['report_document_request'] = ['tipo' => $tipo, 'id' => $bienId, 'observaciones' => $observaciones, 'expires_at' => time() + 120];
+      Redirect::to('reportes/documento/' . rawurlencode($tipo) . '/' . $bienId);
     }
-    $bien = BienModel::porId((int) $id);
+
+    $observaciones = '';
+    $queued = $_SESSION['report_document_request'] ?? null;
+    if (is_array($queued) && (int) ($queued['expires_at'] ?? 0) >= time() && (string) ($queued['tipo'] ?? '') === $tipo && (int) ($queued['id'] ?? 0) === $bienId) {
+      $observaciones = trim((string) ($queued['observaciones'] ?? ''));
+    }
+    unset($_SESSION['report_document_request']);
+
+    $bien = BienModel::porId($bienId);
     if (!$bien) { Flasher::error('El bien solicitado no existe.'); Redirect::to('bienes'); }
     $titulos = ['tarjeta' => 'Tarjeta de resguardo', 'resguardo' => 'Resguardo del equipo', 'baja' => 'Baja de resguardante'];
     $titulo = $titulos[$tipo] ?? 'Documento de resguardo';
-    $observaciones = trim($_POST['observaciones'] ?? '');
-    if ($tipo === 'baja' && ($_POST['confirmar_baja'] ?? '') === '1') {
-      try {
-        $this->can('bienes-desactivar');
-        ResguardoModel::darDeBaja((int) $id, $_POST['fecha_baja'] ?? date('Y-m-d'), trim($_POST['motivo'] ?? ''), $observaciones, get_user() ?: null);
-      } catch (Exception $e) {
-        Flasher::error($e->getMessage());
-        Redirect::to('resguardos/baja_resguardante/' . (int) $id);
-      }
-    }
     $codigoUA = !empty($bien['codigo_ua']) ? $bien['codigo_ua'] : 'Sin código UA';
     $nombreResguardante = !empty($bien['resguardante_nombre'])
       ? '<strong>' . htmlspecialchars($bien['resguardante_csp'] ?: 'CSP no capturado') . '</strong><br><small>' . htmlspecialchars($bien['resguardante_nombre']) . '</small>'

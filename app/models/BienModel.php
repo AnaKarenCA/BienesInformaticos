@@ -2,7 +2,7 @@
 
 class BienModel extends Model
 {
-  private const SELECT = "SELECT b.*, ua.codigo_ua, ua.nombre AS unidad_nombre, m.nombre AS marca_nombre,
+  private const SELECT = "SELECT b.*, ua.codigo_ua, ua.codigo_ua AS unidad_codigo_ua, ua.nombre AS unidad_nombre, m.nombre AS marca_nombre,
     mo.nombre AS modelo_nombre, eu.nombre AS estado_nombre, ae.nombre AS activo_especifico_nombre,
     COALESCE(mt.nombre, b.material) AS material_nombre, COALESCE(cl.nombre, b.color) AS color_nombre,
     ga.id_grupo_activo AS id_grupo_activo, ga.nombre AS grupo_nombre,
@@ -23,14 +23,20 @@ class BienModel extends Model
     LEFT JOIN activo_especifico ae ON ae.id_activo_especifico = b.id_activo_especifico
     LEFT JOIN grupo_activo ga ON ga.id_grupo_activo = ae.id_grupo_activo
     LEFT JOIN activo_generico ag ON ag.id_activo_generico = ga.id_activo_generico
-    LEFT JOIN codigo_barra cb ON cb.id_bien = b.id_bien AND cb.activo = 1
-    LEFT JOIN resguardo rg ON rg.id_bien = b.id_bien AND rg.activo = 1
+    LEFT JOIN codigo_barra cb ON cb.id_codigo_barra = (
+      SELECT MAX(cb_actual.id_codigo_barra) FROM codigo_barra cb_actual
+      WHERE cb_actual.id_bien = b.id_bien AND cb_actual.activo = 1
+    )
+    LEFT JOIN resguardo rg ON rg.id_resguardo = (
+      SELECT MAX(rg_actual.id_resguardo) FROM resguardo rg_actual
+      WHERE rg_actual.id_bien = b.id_bien AND rg_actual.activo = 1
+    )
     LEFT JOIN resguardante r ON r.id_resguardante = rg.id_resguardante
     LEFT JOIN unidad_administrativa uar ON uar.id_unidad = r.id_unidad";
 
   public static function recientes(int $limite = 5): array
   {
-    return parent::query(self::SELECT . ' ORDER BY b.fecha_alta DESC, b.fecha_registro DESC LIMIT ' . (int) $limite) ?: [];
+    return parent::query(self::SELECT . ' ORDER BY b.fecha_alta DESC, b.id_bien DESC LIMIT ' . (int) $limite) ?: [];
   }
 
   public static function resumen(): array
@@ -41,7 +47,32 @@ class BienModel extends Model
     return (parent::query($sql) ?: [['total' => 0, 'activos' => 0, 'pendientes' => 0, 'con_resguardante' => 0]])[0];
   }
 
-  public static function buscar(array $filtros = []): array
+  /** Resumen coherente del Inicio: todas las tarjetas usan la misma población activa. */
+  public static function resumenInicio(): array
+  {
+    $sql = "SELECT COUNT(*) AS total,
+      COALESCE(SUM(b.activo = 1), 0) AS activos,
+      COALESCE(SUM(b.activo = 0), 0) AS inactivos,
+      COALESCE(SUM(b.activo = 1 AND EXISTS (SELECT 1 FROM resguardo rg WHERE rg.id_bien = b.id_bien AND rg.activo = 1)), 0) AS con_resguardante,
+      COALESCE(SUM(b.activo = 1 AND NOT EXISTS (SELECT 1 FROM resguardo rg WHERE rg.id_bien = b.id_bien AND rg.activo = 1)), 0) AS sin_resguardante
+      FROM bien b";
+    return (parent::query($sql) ?: [[
+      'total' => 0, 'activos' => 0, 'inactivos' => 0,
+      'con_resguardante' => 0, 'sin_resguardante' => 0,
+    ]])[0];
+  }
+
+  /** Unidades administrativas activas con al menos un bien vigente. */
+  public static function contarUnidadesConBienActivo(): int
+  {
+    $rows = parent::query("SELECT COUNT(DISTINCT b.id_unidad) AS total
+      FROM bien b
+      INNER JOIN unidad_administrativa ua ON ua.id_unidad = b.id_unidad AND ua.activo = 1
+      WHERE b.activo = 1") ?: [];
+    return (int) ($rows[0]['total'] ?? 0);
+  }
+
+  public static function buscar(array $filtros = [], int $limite = 0, int $offset = 0, ?int &$total = null): array
   {
     $sql = self::SELECT . ' WHERE 1=1'; $params = [];
     if (!empty($filtros['q'])) {
@@ -60,14 +91,54 @@ class BienModel extends Model
       if ($gruposBusqueda) $sql .= ' AND (' . implode(' AND ', $gruposBusqueda) . ')';
     }
     foreach ([
-      'estado' => 'b.id_estado_uso', 'marca' => 'b.id_marca', 'activo' => 'b.activo',
+      'id_bien' => 'b.id_bien', 'estado' => 'b.id_estado_uso', 'marca' => 'b.id_marca', 'activo' => 'b.activo',
       'unidad' => 'b.id_unidad', 'resguardante' => 'rg.id_resguardante',
       'generico' => 'ag.id_activo_generico', 'grupo' => 'ga.id_grupo_activo',
       'especifico' => 'ae.id_activo_especifico'
     ] as $key => $column) {
       if (isset($filtros[$key]) && $filtros[$key] !== '') { $sql .= " AND {$column} = :{$key}"; $params[$key] = $filtros[$key]; }
     }
-    return parent::query($sql . ' ORDER BY b.fecha_alta DESC, b.fecha_registro DESC', $params) ?: [];
+    if (isset($filtros['creado_por_usuario']) && (int) $filtros['creado_por_usuario'] > 0) {
+      $sql .= " AND EXISTS (SELECT 1 FROM audit_log al_bien WHERE al_bien.modulo = 'bienes' AND al_bien.accion = 'CREATE_ASSET' AND al_bien.resultado = 'SUCCESS' AND al_bien.id_registro = b.id_bien AND al_bien.id_usuario = :creado_por_usuario)";
+      $params['creado_por_usuario'] = (int) $filtros['creado_por_usuario'];
+    }
+    // El Centro documental puede combinar situaciones que coexisten para un
+    // mismo bien; estos EXISTS no cambian los listados que no los solicitan.
+    $situaciones = array_values(array_intersect(
+      ['VIGENTE', 'PROCESO', 'HISTORIAL'],
+      array_map('strtoupper', (array) ($filtros['situaciones'] ?? []))
+    ));
+    if ($situaciones) {
+      $situacionSql = [];
+      if (in_array('VIGENTE', $situaciones, true)) {
+        $situacionSql[] = 'EXISTS (SELECT 1 FROM resguardo r_documental WHERE r_documental.id_bien = b.id_bien AND r_documental.activo = 1)';
+      }
+      if (in_array('PROCESO', $situaciones, true)) {
+        $situacionSql[] = "EXISTS (SELECT 1 FROM traspaso_bien tb_documental JOIN traspaso t_documental ON t_documental.id_traspaso = tb_documental.id_traspaso WHERE tb_documental.id_bien = b.id_bien AND t_documental.estado NOT IN ('COMPLETADO','CANCELADO'))";
+      }
+      if (in_array('HISTORIAL', $situaciones, true)) {
+        $situacionSql[] = 'EXISTS (SELECT 1 FROM traspaso_bien tb_historico WHERE tb_historico.id_bien = b.id_bien)';
+      }
+      if ($situacionSql) $sql .= ' AND (' . implode(' OR ', $situacionSql) . ')';
+    }
+    if ($total !== null) {
+      $conteo = parent::query('SELECT COUNT(DISTINCT id_bien) AS total FROM (' . $sql . ') AS bienes_paginados', $params) ?: [];
+      $total = (int) ($conteo[0]['total'] ?? 0);
+    }
+    $sortColumns = [
+      'clave' => 'b.clave_interna', 'control' => 'b.numero_inventario',
+      'serie' => 'b.numero_serie', 'nombre' => 'b.nombre_bien',
+      'marca_modelo' => "CONCAT_WS(' ', m.nombre, mo.nombre)",
+      'resguardante' => "CONCAT_WS(' ', r.nombre, r.apellido_paterno, r.apellido_materno)",
+      'unidad' => 'ua.nombre', 'estado' => 'b.activo'
+    ];
+    $sort = (string) ($filtros['sort'] ?? '');
+    $direction = strtolower((string) ($filtros['direction'] ?? '')) === 'asc' ? 'ASC' : 'DESC';
+    $sql .= isset($sortColumns[$sort])
+      ? ' ORDER BY ' . $sortColumns[$sort] . ' ' . $direction . ', b.id_bien DESC'
+      : ' ORDER BY b.fecha_alta DESC, b.id_bien DESC';
+    if ($limite > 0) $sql .= ' LIMIT ' . max(1, $limite) . ' OFFSET ' . max(0, $offset);
+    return parent::query($sql, $params) ?: [];
   }
 
   public static function porId(int $id, bool $incluirJerarquia = true): array
@@ -264,8 +335,11 @@ class BienModel extends Model
     return (bool) parent::query($sql . ' LIMIT 1', $params);
   }
 
-  public static function guardar(array $datos, array $componentes = [], ?int $id = null, ?array $usuario = null): int
+  public static function guardar(array $datos, array $componentes = [], ?int $id = null, ?array $usuario = null, ?int $resguardanteInicialId = null): int
   {
+    if ($id === null && (!$resguardanteInicialId || $resguardanteInicialId < 1)) {
+      throw new Exception('Selecciona un Resguardante inicial válido antes de registrar el bien.');
+    }
     self::validarCatalogosBien($datos, $id);
     $contextoAnterior = $id ? ResguardoModel::contextoBien($id) : [];
     unset($datos['id_activo_generico'], $datos['id_grupo_activo']);

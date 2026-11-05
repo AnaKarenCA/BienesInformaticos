@@ -77,13 +77,12 @@ JOIN bee_permisos oldp ON oldp.id = rp.id_permiso AND oldp.slug = 'catalogos-ina
 JOIN bee_permisos p ON p.slug IN ('catalogos-activar', 'catalogos-desactivar')
 WHERE NOT EXISTS (SELECT 1 FROM bee_roles_permisos existing WHERE existing.id_role = rp.id_role AND existing.id_permiso = p.id);
 
--- Capturista conserva las bajas/inactivaciones operativas de bienes; esto no
--- habilita borrado físico, que no existe para bienes en la aplicación.
-INSERT INTO bee_roles_permisos (id_role, id_permiso)
-SELECT r.id, p.id FROM bee_roles r JOIN bee_permisos p
-  ON p.slug IN ('bienes-activar', 'bienes-desactivar')
-WHERE r.slug = 'capturista'
-  AND NOT EXISTS (SELECT 1 FROM bee_roles_permisos rp WHERE rp.id_role = r.id AND rp.id_permiso = p.id);
+-- La matriz esperada permite a Capturista crear/editar bienes, pero no activar
+-- ni desactivar; se corrige cualquier concesión heredada de esa pareja.
+DELETE rp FROM bee_roles_permisos rp
+JOIN bee_roles r ON r.id = rp.id_role
+JOIN bee_permisos p ON p.id = rp.id_permiso
+WHERE r.slug = 'capturista' AND p.slug IN ('bienes-activar', 'bienes-desactivar');
 
 -- Los permisos granulares administrativos son explícitos para el rol que ya
 -- posee admin-access; el backend conserva esa autorización maestra.

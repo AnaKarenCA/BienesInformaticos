@@ -1,24 +1,64 @@
 (() => {
+  const inventoryTable = document.querySelector('.bi-inventory-table');
+  const inventoryBody = document.querySelector('#inventarioResultados');
+  const initialSort = inventoryTable?.querySelector('[data-inventory-sort][data-sort-direction="asc"], [data-inventory-sort][data-sort-direction="desc"]');
+  let inventorySort = { key: initialSort?.dataset.inventorySort || '', direction: initialSort?.dataset.sortDirection || '' };
+  const inventorySortRows = () => {
+    if (!inventoryTable) return;
+    const key = inventorySort.key;
+    inventoryTable.querySelectorAll('[data-inventory-sort]').forEach(header => {
+      const active = header.dataset.inventorySort === key;
+      header.setAttribute('aria-sort', active ? (inventorySort.direction === 'asc' ? 'ascending' : 'descending') : 'none');
+      header.dataset.sortDirection = active ? inventorySort.direction : 'none';
+      const announcement = header.querySelector('[data-sort-announcement]');
+      if (announcement) announcement.textContent = active ? `Ordenado ${inventorySort.direction === 'asc' ? 'ascendente' : 'descendente'} por ${header.querySelector('span')?.textContent || ''}` : `Ordenar por ${header.querySelector('span')?.textContent || ''}`;
+    });
+  };
+  inventoryTable?.querySelectorAll('[data-inventory-sort]').forEach(header => header.addEventListener('click', () => {
+    const key = header.dataset.inventorySort || '';
+    inventorySort = inventorySort.key === key ? { key, direction: inventorySort.direction === 'asc' ? 'desc' : 'asc' } : { key, direction: 'asc' };
+    inventorySortRows();
+    document.dispatchEvent(new CustomEvent('inventory:sort'));
+  }));
   const filterForm = document.querySelector('#inventarioFiltros');
   if (filterForm) {
     const queryInput = filterForm.querySelector('[name="q"]');
     const statusSelect = filterForm.querySelector('[name="activo"]');
     const results = document.querySelector('#inventarioResultados');
+    const paginationHost = document.querySelector('#inventarioPaginacion');
     let debounceTimer;
     let currentRequest;
-    const updateResults = async (updateHistory = true) => {
+    const renderPagination = meta => {
+      if (!paginationHost || !meta) return;
+      paginationHost.replaceChildren();
+      if (Number(meta.pages || 1) <= 1) return;
+      const nav = document.createElement('nav'); nav.className = 'app-pagination d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3';
+      const label = document.createElement('small'); label.className = 'text-muted'; label.textContent = `Mostrando ${meta.from || 0}–${meta.to || 0} de ${meta.total || 0} bienes`;
+      const list = document.createElement('ul'); list.className = 'pagination pagination-sm mb-0';
+      const add = (text, target, disabled = false, active = false) => { const li = document.createElement('li'); li.className = `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`; const button = document.createElement('button'); button.type = 'button'; button.className = 'page-link'; button.textContent = text; button.disabled = disabled; if (active) button.setAttribute('aria-current', 'page'); button.addEventListener('click', () => updateResults(true, target)); li.append(button); list.append(li); };
+      add('« Anterior', Number(meta.page) - 1, Number(meta.page) <= 1); (meta.links || []).forEach(item => item.ellipsis ? (() => { const li = document.createElement('li'); li.className = 'page-item disabled'; li.innerHTML = '<span class="page-link">…</span>'; list.append(li); })() : add(String(item.page), item.page, false, item.active)); add('Siguiente »', Number(meta.page) + 1, Number(meta.page) >= Number(meta.pages)); nav.append(label, list); paginationHost.append(nav);
+    };
+    const updateResults = async (updateHistory = true, requestedPage = 1) => {
       currentRequest?.abort();
       currentRequest = new AbortController();
       const params = new URLSearchParams(new FormData(filterForm));
       const visibleParams = new URLSearchParams(params);
+      if (inventorySort.key) {
+        params.set('sort', inventorySort.key); params.set('direction', inventorySort.direction);
+        visibleParams.set('sort', inventorySort.key); visibleParams.set('direction', inventorySort.direction);
+      }
       for (const [key, value] of [...visibleParams.entries()]) if (!value) visibleParams.delete(key);
       params.set('ajax', '1');
+      if (requestedPage > 1) { params.set('page', String(requestedPage)); visibleParams.set('page', String(requestedPage)); } else { params.delete('page'); visibleParams.delete('page'); }
       try {
-        const response = await fetch(`${filterForm.action}?${params.toString()}`, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, signal: currentRequest.signal });
+        const response = await fetch(`${filterForm.action}?${params.toString()}`, { cache: 'no-store', credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }, signal: currentRequest.signal });
         if (!response.ok) throw new Error('No fue posible actualizar los resultados.');
         const markup = await response.text();
+        const encodedPagination = response.headers.get('X-Record-Pagination');
         if (!/<tr[\s>]/i.test(markup)) throw new Error('La respuesta de búsqueda no contiene resultados válidos.');
         if (results) results.innerHTML = markup;
+        if (encodedPagination) { try { renderPagination(JSON.parse(atob(encodedPagination))); } catch (_) {} }
+        inventorySortRows();
         if (updateHistory) history.replaceState(null, '', `${filterForm.action}${visibleParams.size ? `?${visibleParams}` : ''}`);
       } catch (error) {
         if (error.name !== 'AbortError') console.error(error);
@@ -29,12 +69,13 @@
       debounceTimer = setTimeout(() => updateResults(), 300);
     });
     statusSelect?.addEventListener('change', () => updateResults());
+    document.addEventListener('inventory:sort', () => updateResults(true, 1));
     filterForm.addEventListener('submit', event => { event.preventDefault(); updateResults(); });
     window.addEventListener('popstate', () => {
       const params = new URLSearchParams(location.search);
       if (queryInput) queryInput.value = params.get('q') || '';
       if (statusSelect) statusSelect.value = params.get('activo') || '';
-      updateResults(false);
+      updateResults(false, Math.max(1, Number(params.get('page') || 1)));
     });
   }
 
@@ -48,53 +89,32 @@
   document.querySelector('[data-print-ci]')?.addEventListener('click', () => window.print());
   document.querySelectorAll('[data-print-qr]').forEach(button => button.addEventListener('click', () => window.print()));
 
-  document.querySelector('[data-print-inventory-report]')?.addEventListener('click', () => {
-    const sourceTable = document.querySelector('.bi-inventory-table');
-    const sourceBody = document.querySelector('#inventarioResultados');
-    const matchingRows = sourceBody ? [...sourceBody.querySelectorAll('tr')].filter(row =>
-      !row.hidden && getComputedStyle(row).display !== 'none' && !row.querySelector('[colspan]')
-    ) : [];
-    if (!sourceTable || matchingRows.length === 0) {
-      window.alert('No hay bienes que coincidan con los filtros actuales para imprimir.');
-      return;
-    }
-
-    const reportWindow = window.open('', '_blank');
-    if (!reportWindow) {
-      window.alert('Permite las ventanas emergentes para imprimir el reporte.');
-      return;
-    }
-    const reportDocument = reportWindow.document;
-    reportDocument.open();
-    reportDocument.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reporte de bienes</title><style>body{font:12px Arial,sans-serif;color:#161A1D;margin:20px}h1{font-size:20px;margin:0 0 4px}p{margin:0 0 16px;color:#555}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top}th{background:#eee} @page{size:landscape;margin:12mm} @media print{body{margin:0}}</style></head><body></body></html>');
-    reportDocument.close();
-
-    const title = reportDocument.createElement('h1');
-    title.textContent = 'Reporte de bienes';
-    reportDocument.body.append(title);
-    const description = reportDocument.createElement('p');
-    description.textContent = `${matchingRows.length} ${matchingRows.length === 1 ? 'bien' : 'bienes'} según los filtros actuales.`;
-    reportDocument.body.append(description);
-
-    const table = sourceTable.cloneNode(false);
-    const head = sourceTable.tHead?.cloneNode(true);
-    head?.rows[0]?.deleteCell(-1);
-    if (head) table.append(head);
-    const body = reportDocument.createElement('tbody');
-    matchingRows.forEach(row => {
-      const copy = row.cloneNode(true);
-      copy.deleteCell(-1);
-      body.append(copy);
-    });
-    table.append(body);
-    reportDocument.body.append(table);
-    reportWindow.addEventListener('afterprint', () => reportWindow.close(), { once: true });
-    reportWindow.focus();
-    reportWindow.print();
-  });
-
   const form = document.querySelector('#bienForm');
   if (!form) return;
+
+  const csrfRefreshUrl = form.dataset.csrfRefreshUrl;
+  let csrfRefreshPromise = null;
+  const refreshCsrf = async () => {
+    if (!csrfRefreshUrl) return true;
+    if (csrfRefreshPromise) return csrfRefreshPromise;
+    csrfRefreshPromise = fetch(csrfRefreshUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok || !result.ok || !result.csrf) throw new Error(result.error || 'No fue posible renovar la sesión del formulario.');
+        document.querySelectorAll('form [name="csrf"]').forEach(input => { input.value = result.csrf; });
+        return true;
+      })
+      .finally(() => { csrfRefreshPromise = null; });
+    return csrfRefreshPromise;
+  };
+  window.bienRefreshCsrf = refreshCsrf;
+  let ultimaActividad = Date.now();
+  ['input', 'change', 'keydown', 'pointerdown'].forEach(eventName => document.addEventListener(eventName, () => { ultimaActividad = Date.now(); }, { passive: true }));
+  window.setInterval(() => {
+    // El token se mantiene vivo mientras el usuario interactúa; la inactividad
+    // prolongada sí permite que expire y obliga a renovar antes de guardar.
+    if (Date.now() - ultimaActividad < 150000) refreshCsrf().catch(() => {});
+  }, 60000);
 
   const codigoUnidadManual = document.querySelector('#codigoUnidadManual');
   const unidadSeleccionadaId = document.querySelector('#unidadSeleccionadaId');
@@ -105,14 +125,33 @@
   let codigoSeleccionado = codigoUnidadManual?.value.trim() || '';
   const camposAdministracion = {
     secretaria: '#uaSecretaria', subsecretaria: '#uaSubsecretaria', direccion_secretaria: '#uaDireccion',
-    direccion_area: '#uaDireccionArea', delegacion_administrativa: '#uaDelegacionAdministrativa',
-    subdireccion: '#uaSubdireccion', departamento: '#uaDepartamento', oficina: '#uaOficina'
+    direccion_area: '#uaDireccionArea', subdireccion: '#uaSubdireccion', departamento: '#uaDepartamento', oficina: '#uaOficina'
   };
   const mostrarAdministracion = administracion => {
     Object.entries(camposAdministracion).forEach(([campo, selector]) => {
       const input = document.querySelector(selector);
       if (input) input.value = administracion?.[campo] || '—';
     });
+  };
+  const actualizarContextoResguardante = ({id = '', codigo = '', nombre = '', valido = false} = {}) => {
+    const resguardanteInput = document.querySelector('#bienResguardante');
+    const agregarResguardante = document.querySelector('[data-new-resguardante]');
+    if (estadoBusquedaUnidad) estadoBusquedaUnidad.textContent = valido && nombre ? `Unidad administrativa seleccionada: ${codigo ? `${codigo} - ` : ''}${nombre}` : 'Unidad administrativa seleccionada: —';
+    if (resguardanteInput) {
+      resguardanteInput.disabled = !valido;
+      if (valido) resguardanteInput.removeAttribute('disabled');
+      else resguardanteInput.setAttribute('disabled', 'disabled');
+      resguardanteInput.readOnly = false;
+      resguardanteInput.removeAttribute('readonly');
+      if (!valido) resguardanteInput.placeholder = 'Selecciona primero la Unidad Administrativa';
+      else resguardanteInput.placeholder = 'Busca por CSP o nombre';
+    }
+    if (agregarResguardante) {
+      agregarResguardante.disabled = !valido;
+      if (valido) agregarResguardante.removeAttribute('disabled');
+      else agregarResguardante.setAttribute('disabled', 'disabled');
+    }
+    document.dispatchEvent(new CustomEvent('bien:unidad-cambiada', { detail: { id: String(id || ''), codigo, nombre, valido } }));
   };
   const informarBusquedaUnidad = (mensaje = '') => {
     if (!estadoBusquedaUnidad) return;
@@ -127,13 +166,14 @@
   const seleccionarUnidad = unidad => {
     const codigo = String(unidad?.codigo_ua || '').trim();
     const id = Number(unidad?.id_unidad || 0);
-    if (!codigo || !id || Number(unidad.activo) !== 1) return;
-    codigoUnidadManual.value = codigo;
+    const nombre = String(unidad?.nombre || '').trim();
+    if (!id || !nombre || Number(unidad.activo) !== 1) return;
+    codigoUnidadManual.value = codigo || nombre;
     unidadSeleccionadaId.value = String(id);
-    codigoSeleccionado = codigo;
+    codigoSeleccionado = codigoUnidadManual.value.trim();
+    actualizarContextoResguardante({ id, codigo, nombre, valido: true });
     mostrarAdministracion(unidad.administracion || {});
     ocultarCoincidencias();
-    informarBusquedaUnidad('Unidad Administrativa seleccionada.');
   };
   const buscarCoincidenciasUnidad = async termino => {
     solicitudUnidades?.abort();
@@ -152,10 +192,13 @@
         opcion.type = 'button';
         opcion.className = 'list-group-item list-group-item-action';
         opcion.setAttribute('role', 'option');
-        opcion.textContent = `${unidad.codigo_ua} - ${unidad.nombre}`;
+        opcion.textContent = unidad.codigo_ua ? `${unidad.codigo_ua} - ${unidad.nombre}` : unidad.nombre;
         opcion.addEventListener('click', () => seleccionarUnidad(unidad));
         unidadCoincidencias.append(opcion);
       });
+      const terminoNormalizado = termino.toLocaleLowerCase();
+      const exactas = resultados.filter(unidad => String(unidad.codigo_ua || '').trim().toLocaleLowerCase() === terminoNormalizado || String(unidad.nombre || '').trim().toLocaleLowerCase() === terminoNormalizado);
+      if (exactas.length === 1) { seleccionarUnidad(exactas[0]); return; }
       if (resultados.length) {
         unidadCoincidencias.hidden = false;
         codigoUnidadManual.setAttribute('aria-expanded', 'true');
@@ -174,12 +217,12 @@
       unidadSeleccionadaId.value = '';
       codigoSeleccionado = '';
       mostrarAdministracion(null);
+      actualizarContextoResguardante();
     }
     ocultarCoincidencias();
-    informarBusquedaUnidad('');
     clearTimeout(temporizadorBusquedaUnidad);
     solicitudUnidades?.abort();
-    if (termino.length < 3) return;
+    if (termino.length < 2) return;
     temporizadorBusquedaUnidad = setTimeout(() => buscarCoincidenciasUnidad(termino), 250);
   });
   codigoUnidadManual?.addEventListener('keydown', event => {
@@ -192,16 +235,104 @@
   document.addEventListener('click', event => {
     if (!unidadCoincidencias?.contains(event.target) && event.target !== codigoUnidadManual) ocultarCoincidencias();
   });
+  const validationSummary = document.querySelector('#bienFormValidationSummary');
+  const requiredFields = [
+    { selector: '[name="numero_inventario"]', message: 'Ingresa el número de inventario.' },
+    { selector: '[name="nombre_bien"]', message: 'El nombre del bien es obligatorio.' },
+    { selector: '#activoGenerico', message: 'Selecciona un Activo genérico.' },
+    { selector: '#grupoActivo', message: 'Selecciona o agrega un Grupo del Activo.' },
+    { selector: '#activoEspecifico', message: 'Selecciona o agrega un Activo específico.' },
+    { selector: '#codigoUnidadManual', message: 'Ingresa y selecciona una Unidad Administrativa válida.' },
+    { selector: '#bienResguardante', message: 'Selecciona un Resguardante inicial válido.' }
+  ];
+  const errorHost = field => field?.closest('.input-group') || field?.parentElement;
+  const limpiarError = field => {
+    if (!field) return;
+    field.classList.remove('is-invalid');
+    field.removeAttribute('aria-invalid');
+    errorHost(field)?.querySelectorAll('.bien-field-error').forEach(node => node.remove());
+    if (validationSummary && !form.querySelector('.is-invalid')) { validationSummary.textContent = ''; validationSummary.classList.add('d-none'); }
+  };
+  const marcarError = (field, message) => {
+    if (!field) return;
+    limpiarError(field);
+    field.classList.add('is-invalid');
+    field.setAttribute('aria-invalid', 'true');
+    const feedback = document.createElement('div');
+    feedback.className = 'invalid-feedback d-block bien-field-error';
+    feedback.textContent = message;
+    errorHost(field)?.insertAdjacentElement('afterend', feedback);
+  };
+  const serverErrorsNode = document.querySelector('#bienServerValidationErrors');
+  let serverErrors = [];
+  try { serverErrors = JSON.parse(serverErrorsNode?.textContent || '[]'); } catch (_) { serverErrors = []; }
+  const serverFieldSelectors = { id_unidad: '#codigoUnidadManual', codigo_ua: '#codigoUnidadManual', id_resguardante: '#bienResguardante' };
+  const aplicarErroresServidor = () => {
+    const erroresAplicables = serverErrors.filter(error => error && typeof error === 'object' && error.message && error.field && error.field !== 'csrf');
+    erroresAplicables.forEach(error => marcarError(form.querySelector(serverFieldSelectors[error.field] || `[name="${error.field}"]`), error.message));
+    if (!erroresAplicables.length) return;
+    if (validationSummary) { validationSummary.textContent = 'Revisa los campos señalados antes de guardar.'; validationSummary.classList.remove('d-none'); }
+    const primero = form.querySelector(serverFieldSelectors[erroresAplicables[0].field] || `[name="${erroresAplicables[0].field}"]`);
+    if (primero) { primero.scrollIntoView({ behavior: 'smooth', block: 'center' }); window.setTimeout(() => primero.focus({ preventScroll: true }), 250); }
+  };
+  const valorVacio = field => !field || field.disabled || !String(field.value || '').trim();
+  const validarCamposObligatorios = () => {
+    form.querySelectorAll('.bien-field-error').forEach(node => node.remove());
+    form.querySelectorAll('.is-invalid').forEach(field => { field.classList.remove('is-invalid'); field.removeAttribute('aria-invalid'); });
+    const errores = [];
+    requiredFields.forEach(item => {
+      const field = form.querySelector(item.selector);
+      if (!field || field.type === 'hidden' || (field.disabled && !['grupoActivo', 'activoEspecifico'].includes(field.id))) return;
+      if (valorVacio(field)) errores.push({ field, message: item.message });
+    });
+    if (codigoUnidadManual && !valorVacio(codigoUnidadManual) && (!unidadSeleccionadaId?.value || codigoUnidadManual.value.trim() !== codigoSeleccionado)) {
+      errores.push({ field: codigoUnidadManual, message: 'Selecciona una coincidencia válida de la lista de Unidades Administrativas.' });
+    }
+    const resguardanteInput = form.querySelector('#bienResguardante');
+    const resguardanteId = form.querySelector('#bienResguardanteId');
+    if (resguardanteInput && (!resguardanteId?.value || !resguardanteInput.value.trim())) {
+      errores.push({ field: resguardanteInput, message: 'Selecciona un Resguardante inicial válido.' });
+    }
+    errores.forEach(error => marcarError(error.field, error.message));
+    if (validationSummary) {
+      validationSummary.textContent = errores.length ? `Revisa ${errores.length === 1 ? 'el campo señalado' : 'los campos señalados'} antes de guardar.` : '';
+      validationSummary.classList.toggle('d-none', errores.length === 0);
+    }
+    if (!errores.length) return true;
+    const primero = errores[0].field;
+    primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => primero.focus({ preventScroll: true }), 250);
+    return false;
+  };
+  form.addEventListener('input', event => limpiarError(event.target));
+  form.addEventListener('change', event => limpiarError(event.target));
   form.addEventListener('submit', event => {
+    if (!validarCamposObligatorios()) { event.preventDefault(); return; }
     if (!unidadSeleccionadaId?.value || codigoUnidadManual?.value.trim() !== codigoSeleccionado) {
       event.preventDefault();
       informarBusquedaUnidad('Selecciona una coincidencia válida de la lista antes de guardar.');
-      codigoUnidadManual?.focus();
+      marcarError(codigoUnidadManual, 'Selecciona una coincidencia válida de la lista de Unidades Administrativas.');
+      codigoUnidadManual?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      codigoUnidadManual?.focus({ preventScroll: true });
+      return;
     }
+    if (form.dataset.csrfRefreshing === '1') { event.preventDefault(); return; }
+    event.preventDefault();
+    form.dataset.csrfRefreshing = '1';
+    refreshCsrf().then(() => HTMLFormElement.prototype.submit.call(form)).catch(error => {
+      if (validationSummary) { validationSummary.textContent = error.message; validationSummary.classList.remove('d-none'); }
+    }).finally(() => { delete form.dataset.csrfRefreshing; });
   });
   if (codigoUnidadManual?.value.trim() && unidadSeleccionadaId?.value) {
     codigoSeleccionado = codigoUnidadManual.value.trim();
+    const resguardanteInput = document.querySelector('#bienResguardante');
+    const agregarResguardante = document.querySelector('[data-new-resguardante]');
+    if (resguardanteInput) { resguardanteInput.disabled = false; resguardanteInput.removeAttribute('disabled'); }
+    if (agregarResguardante) { agregarResguardante.disabled = false; agregarResguardante.removeAttribute('disabled'); }
+  } else {
+    actualizarContextoResguardante();
   }
+  aplicarErroresServidor();
 
   const municipioUbicacion = document.querySelector('#municipioUbicacion');
   const localidadUbicacion = document.querySelector('#localidadUbicacion');

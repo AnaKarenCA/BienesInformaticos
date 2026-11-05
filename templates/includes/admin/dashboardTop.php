@@ -20,10 +20,6 @@
         <!-- Begin Page Content -->
         <main class="container-fluid px-4 pb-4" id="mainContent" tabindex="-1">
 
-          <?php if (!(CONTROLLER === 'admin' && METHOD === 'index')): ?>
-            <nav class="bi-breadcrumbs" aria-label="Ruta de navegación"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="admin">Inicio</a></li><li class="breadcrumb-item active" aria-current="page"><?php echo htmlspecialchars((string) ($d->title ?? 'Sección'), ENT_QUOTES, 'UTF-8'); ?></li></ol></nav>
-          <?php endif; ?>
-
           <!-- Page Heading -->
           <div class="d-sm-flex align-items-center justify-content-between mb-4">
             <h1 class="h3 mb-0 bi-title"><?php echo htmlspecialchars((string) ($d->title ?? 'Administración'), ENT_QUOTES, 'UTF-8'); ?></h1>

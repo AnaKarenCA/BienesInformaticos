@@ -5,44 +5,76 @@ class TraspasoModel extends Model
 {
   private const ESTADOS_ACTIVOS = "('PENDIENTE_VALIDACION','VALIDADO')";
 
-  public static function listar(array $f = []): array
+  /** Construye una sola vez los filtros del listado para tabla y conteo. */
+  private static function filtrosListado(array $f): array
   {
     $where = [];
     $params = [];
     $search = trim((string)($f['q'] ?? ''));
     if ($search !== '') {
-      $where[] = "(t.folio LIKE :q OR uo.nombre LIKE :q OR uo.codigo_ua LIKE :q OR ud.nombre LIKE :q OR ud.codigo_ua LIKE :q OR rd.csp LIKE :q OR CONCAT_WS(' ',rd.nombre,rd.apellido_paterno,NULLIF(rd.apellido_materno,'')) LIKE :q OR ro.csp LIKE :q OR CONCAT_WS(' ',ro.nombre,ro.apellido_paterno,NULLIF(ro.apellido_materno,'')) LIKE :q)";
-      $params['q'] = '%'.$search.'%';
+      $where[] = "(t.folio LIKE :q_folio OR uo.nombre LIKE :q_origen_nombre OR uo.codigo_ua LIKE :q_origen_codigo OR ud.nombre LIKE :q_destino_nombre OR ud.codigo_ua LIKE :q_destino_codigo OR rd.csp LIKE :q_destino_csp OR CONCAT_WS(' ',rd.nombre,rd.apellido_paterno,NULLIF(rd.apellido_materno,'')) LIKE :q_destino_nombre_persona OR ro.csp LIKE :q_origen_csp OR CONCAT_WS(' ',ro.nombre,ro.apellido_paterno,NULLIF(ro.apellido_materno,'')) LIKE :q_origen_nombre_persona)";
+      $value = '%' . $search . '%';
+      foreach (['q_folio','q_origen_nombre','q_origen_codigo','q_destino_nombre','q_destino_codigo','q_destino_csp','q_destino_nombre_persona','q_origen_csp','q_origen_nombre_persona'] as $key) $params[$key] = $value;
     }
     foreach (['folio' => 't.folio', 'tipo' => 't.tipo', 'estado' => 't.estado'] as $key => $col) {
       $value = trim((string) ($f[$key] ?? ''));
-      if ($value !== '') { $where[] = $key === 'folio' ? "$col LIKE :$key" : "$col = :$key"; $params[$key] = $key === 'folio' ? '%' . $value . '%' : $value; }
+      if ($value !== '') { $where[] = $key === 'folio' ? "$col LIKE :filter_{$key}" : "$col = :filter_{$key}"; $params["filter_{$key}"] = $key === 'folio' ? '%' . $value . '%' : $value; }
     }
     foreach (['unidad_origen' => ['uo.nombre','uo.codigo_ua'], 'unidad_destino' => ['ud.nombre','ud.codigo_ua']] as $key => $cols) {
       $value = trim((string)($f[$key] ?? ''));
-      if ($value !== '') { $where[] = "($cols[0] LIKE :$key OR $cols[1] LIKE :$key)"; $params[$key] = '%'.$value.'%'; }
+      if ($value !== '') { $where[] = "($cols[0] LIKE :{$key}_nombre OR $cols[1] LIKE :{$key}_codigo)"; $params["{$key}_nombre"] = '%' . $value . '%'; $params["{$key}_codigo"] = '%' . $value . '%'; }
     }
     $receiver = trim((string)($f['resguardante_destino'] ?? ''));
-    if ($receiver !== '') { $where[] = "(rd.csp LIKE :resguardante_destino OR CONCAT_WS(' ',rd.nombre,rd.apellido_paterno,NULLIF(rd.apellido_materno,'')) LIKE :resguardante_destino)"; $params['resguardante_destino'] = '%'.$receiver.'%'; }
+    if ($receiver !== '') { $where[] = "(rd.csp LIKE :resguardante_csp OR CONCAT_WS(' ',rd.nombre,rd.apellido_paterno,NULLIF(rd.apellido_materno,'')) LIKE :resguardante_nombre)"; $params['resguardante_csp'] = '%' . $receiver . '%'; $params['resguardante_nombre'] = '%' . $receiver . '%'; }
     foreach (['desde' => 'DATE(t.fecha_creacion) >=', 'hasta' => 'DATE(t.fecha_creacion) <='] as $key => $predicate) {
       $value = trim((string) ($f[$key] ?? ''));
-      if ($value !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) { $where[] = "$predicate :$key"; $params[$key] = $value; }
+      if ($value !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) { $where[] = "$predicate :filter_{$key}"; $params["filter_{$key}"] = $value; }
     }
+    return [$where, $params];
+  }
+
+  private static function listadoJoins(): string
+  {
+    return " FROM traspaso t JOIN unidad_administrativa uo ON uo.id_unidad=t.id_unidad_origen
+      JOIN unidad_administrativa ud ON ud.id_unidad=t.id_unidad_destino
+      JOIN resguardante rd ON rd.id_resguardante=t.id_resguardante_destino
+      LEFT JOIN bee_users uc ON uc.id=t.id_usuario_creador
+      LEFT JOIN traspaso_bien tb ON tb.id_traspaso=t.id_traspaso
+      LEFT JOIN resguardante ro ON ro.id_resguardante=tb.id_resguardante_origen";
+  }
+
+  public static function listar(array $f = [], int $limite = 0, int $offset = 0): array
+  {
+    [$where, $params] = self::filtrosListado($f);
+    $ordenes = ['recientes' => 't.fecha_creacion DESC, t.id_traspaso DESC', 'antiguos' => 't.fecha_creacion ASC, t.id_traspaso ASC', 'folio_asc' => 't.folio ASC', 'folio_desc' => 't.folio DESC'];
+    $orden = $ordenes[(string)($f['sort'] ?? '')] ?? $ordenes['recientes'];
     $sql = "SELECT t.*, uo.nombre AS unidad_origen_nombre, uo.codigo_ua AS unidad_origen_codigo,
       ud.nombre AS unidad_destino_nombre, ud.codigo_ua AS unidad_destino_codigo,
+      COALESCE(NULLIF(TRIM(CONCAT_WS(' ', uc.nombre, NULLIF(uc.apellido_paterno,''), NULLIF(uc.apellido_materno,''))), ''), uc.username) AS creador_nombre,
       CONCAT_WS(' ', rd.nombre, rd.apellido_paterno, NULLIF(rd.apellido_materno,'')) AS resguardante_destino_nombre,
       rd.csp AS resguardante_destino_csp,
       GROUP_CONCAT(DISTINCT CONCAT_WS(' ', ro.nombre, ro.apellido_paterno, NULLIF(ro.apellido_materno,'')) ORDER BY ro.apellido_paterno, ro.nombre SEPARATOR ' / ') AS resguardante_origen_nombre,
       GROUP_CONCAT(DISTINCT ro.csp ORDER BY ro.csp SEPARATOR ' / ') AS resguardante_origen_csp,
-      COUNT(DISTINCT tb.id_bien) AS total_bienes
-      FROM traspaso t JOIN unidad_administrativa uo ON uo.id_unidad=t.id_unidad_origen
-      JOIN unidad_administrativa ud ON ud.id_unidad=t.id_unidad_destino
-      JOIN resguardante rd ON rd.id_resguardante=t.id_resguardante_destino
-      LEFT JOIN traspaso_bien tb ON tb.id_traspaso=t.id_traspaso
-      LEFT JOIN resguardante ro ON ro.id_resguardante=tb.id_resguardante_origen" .
+      COUNT(DISTINCT tb.id_bien) AS total_bienes" . self::listadoJoins() .
       ($where ? ' WHERE ' . implode(' AND ', $where) : '') .
-      ' GROUP BY t.id_traspaso ORDER BY t.fecha_creacion DESC, t.id_traspaso DESC';
+      " GROUP BY t.id_traspaso ORDER BY {$orden}";
+    if ($limite > 0) $sql .= ' LIMIT ' . max(1, $limite) . ' OFFSET ' . max(0, $offset);
     return parent::query($sql, $params) ?: [];
+  }
+
+  public static function contar(array $f = []): int
+  {
+    [$where, $params] = self::filtrosListado($f);
+    $sql = 'SELECT COUNT(DISTINCT t.id_traspaso) AS total' . self::listadoJoins() . ($where ? ' WHERE ' . implode(' AND ', $where) : '');
+    $rows = parent::query($sql, $params) ?: [];
+    return (int)($rows[0]['total'] ?? 0);
+  }
+
+  public static function contarPropiosEnProceso(int $usuarioId): int
+  {
+    if ($usuarioId < 1) return 0;
+    $rows = parent::query("SELECT COUNT(*) AS total FROM traspaso WHERE id_usuario_creador=:usuario AND estado NOT IN ('COMPLETADO','CANCELADO')", ['usuario' => $usuarioId]) ?: [];
+    return (int) ($rows[0]['total'] ?? 0);
   }
 
   /** Metadatos documentales para resúmenes de lectura; no expone rutas a la vista. */
@@ -58,6 +90,12 @@ class TraspasoModel extends Model
     return $grouped;
   }
 
+  /** Indica si un expediente validado tiene todas sus evidencias obligatorias validadas. Sólo lectura. */
+  public static function documentacionCompleta(int $id): bool
+  {
+    $pdo=parent::connect(true);$s=$pdo->prepare('SELECT estado FROM traspaso WHERE id_traspaso=? LIMIT 1');$s->execute([$id]);$estado=$s->fetchColumn();return $estado==='VALIDADO'&&self::documentosObligatoriosFirmados($pdo,$id);
+  }
+
   public static function detalle(int $id, ?PDO $pdo = null): array
   {
     $query = static function (string $sql, array $params = []) use ($pdo): array {
@@ -70,7 +108,9 @@ class TraspasoModel extends Model
       ud.nombre AS unidad_destino_nombre, ud.codigo_ua AS unidad_destino_codigo,
       CONCAT_WS(' ', rd.nombre, rd.apellido_paterno, NULLIF(rd.apellido_materno,'')) AS resguardante_destino_nombre,
       rd.csp AS resguardante_destino_csp, re.nombre AS resguardante_entrega_nombre, re.apellido_paterno AS resguardante_entrega_apellido,
-      uc.username AS creador_username, ua.username AS autorizador_username, ur.username AS rechazador_username,
+      uc.username AS creador_username, ua.username AS autorizador_username,
+      COALESCE(NULLIF(TRIM(CONCAT_WS(' ', ua.nombre, NULLIF(ua.apellido_paterno,''), NULLIF(ua.apellido_materno,''))), ''), ua.username) AS autorizador_nombre,
+      ur.username AS rechazador_username,
       ue.username AS usuario_entrega_username, uec.username AS confirma_entrega_username, urc.username AS confirma_recepcion_username,
       ux.username AS cancelador_username, uv.username AS usuario_reversion_username
       FROM traspaso t JOIN unidad_administrativa uo ON uo.id_unidad=t.id_unidad_origen
@@ -84,7 +124,7 @@ class TraspasoModel extends Model
       WHERE t.id_traspaso=:id LIMIT 1", ['id' => $id]);
     if (!$rows) return [];
     $t = $rows[0];
-    $t['bienes'] = $query("SELECT tb.*, b.clave_interna, b.numero_inventario, b.nic_cea, b.nombre_bien, b.numero_serie,
+    $t['bienes'] = $query("SELECT tb.*, b.clave_interna, b.numero_inventario, b.nic_cea, b.nombre_bien, b.numero_serie, b.observaciones,
       b.id_unidad AS unidad_actual, b.id_ubicacion AS ubicacion_actual,
       CONCAT_WS(' ', ro.nombre, ro.apellido_paterno, NULLIF(ro.apellido_materno,'')) AS resguardante_origen_nombre,
       ro.csp AS resguardante_origen_csp, udest.municipio AS municipio_destino, udest.localidad AS localidad_destino, udest.ubicacion_fisica AS ubicacion_fisica_destino,
@@ -95,7 +135,7 @@ class TraspasoModel extends Model
       LEFT JOIN ubicacion uactual ON uactual.id_ubicacion=b.id_ubicacion
       WHERE tb.id_traspaso=:id ORDER BY tb.id_traspaso_bien", ['id' => $id]) ?: [];
     foreach (['documentos' => 'SELECT d.*, u.username AS usuario_carga FROM traspaso_documento d LEFT JOIN bee_users u ON u.id=d.id_usuario_carga WHERE d.id_traspaso=:id ORDER BY d.fecha_carga DESC, d.id_traspaso_documento DESC',
-      'eventos' => 'SELECT e.*, u.username FROM traspaso_evento e LEFT JOIN bee_users u ON u.id=e.id_usuario WHERE e.id_traspaso=:id ORDER BY e.id_traspaso_evento ASC'] as $key => $sql) {
+      'eventos' => 'SELECT e.*, u.username FROM traspaso_evento e LEFT JOIN bee_users u ON u.id=e.id_usuario WHERE e.id_traspaso=:id ORDER BY e.fecha_evento DESC, e.id_traspaso_evento DESC'] as $key => $sql) {
       $t[$key] = $query($sql, ['id' => $id]);
       if ($key === 'eventos') foreach ($t[$key] as &$event) $event['metadatos'] = $event['metadatos'] ? json_decode($event['metadatos'], true) : [];
       unset($event);
@@ -165,6 +205,10 @@ class TraspasoModel extends Model
       $constancyId = (int)$pdo->lastInsertId();
       $link = $pdo->prepare('INSERT INTO traspaso_constancia_documento (id_constancia_administrativa,id_traspaso_documento) VALUES (?,?)');
       foreach ($absentIds as $documentId) $link->execute([$constancyId,$documentId]);
+      self::audit($pdo, 'REGISTER_ADMINISTRATIVE_CONSTANCY', 'traspaso_constancia_administrativa', $constancyId, $usuarioId,
+        'traspaso-'.$traspasoId.'-constancia-'.$constancyId, null,
+        ['id_constancia_administrativa'=>$constancyId, 'id_traspaso'=>$traspasoId, 'folio'=>$record['folio'], 'tipo_incidencia'=>'DOCUMENTOS_AUSENTES', 'documentos_afectados'=>$absentIds],
+        'Se registró una constancia administrativa actual sobre documentos físicos ausentes.');
       $pdo->commit();
       return $constancyId;
     } catch (Throwable $e) {
@@ -175,7 +219,7 @@ class TraspasoModel extends Model
 
   public static function bienesDisponibles(?int $resguardanteId = null): array
   {
-    $sql = "SELECT b.id_bien, b.id_unidad, b.id_ubicacion, b.clave_interna, b.numero_inventario, b.nombre_bien, b.numero_serie,
+    $sql = "SELECT b.id_bien, b.id_unidad, b.id_ubicacion, b.clave_interna, b.numero_inventario, b.nombre_bien, b.numero_serie, b.observaciones,
       m.nombre AS marca_nombre, mo.nombre AS modelo_nombre, eu.nombre AS estado_nombre,
       ua.nombre AS unidad_nombre, ua.codigo_ua, ub.municipio, ub.localidad, ub.ubicacion_fisica, rg.id_resguardo, rg.id_resguardante,
       CONCAT_WS(' ', r.nombre, r.apellido_paterno, NULLIF(r.apellido_materno,'')) AS resguardante_nombre, r.csp
@@ -198,9 +242,12 @@ class TraspasoModel extends Model
   {
     return [
       'unidades' => parent::query('SELECT id_unidad, codigo_ua, nombre FROM unidad_administrativa WHERE activo=1 ORDER BY nombre') ?: [],
-      'resguardantes' => parent::query("SELECT r.id_resguardante, r.id_unidad, r.csp, r.nombre, r.apellido_paterno, r.apellido_materno,
+      'resguardantes' => parent::query("SELECT DISTINCT r.id_resguardante, r.id_unidad, r.csp, r.nombre, r.apellido_paterno, r.apellido_materno,
         CONCAT_WS(' ',r.nombre,r.apellido_paterno,NULLIF(r.apellido_materno,'')) AS nombre_completo, u.nombre AS unidad_nombre, u.codigo_ua AS unidad_codigo
-        FROM resguardante r LEFT JOIN unidad_administrativa u ON u.id_unidad=r.id_unidad WHERE r.activo=1 ORDER BY r.apellido_paterno,r.nombre") ?: [],
+        FROM resguardante r JOIN unidad_administrativa u ON u.id_unidad=r.id_unidad
+        JOIN resguardo rg ON rg.id_resguardante=r.id_resguardante AND rg.activo=1
+        JOIN bien b ON b.id_bien=rg.id_bien AND b.activo=1
+        WHERE r.activo=1 ORDER BY r.apellido_paterno,r.nombre") ?: [],
       'ubicaciones' => parent::query('SELECT id_ubicacion, municipio, localidad FROM ubicacion ORDER BY municipio, localidad') ?: [],
       'bienes' => [],
     ];
@@ -269,6 +316,8 @@ class TraspasoModel extends Model
       $id = (int)$pdo->lastInsertId(); $folio = sprintf('TR-%06d',$id);
       $pdo->prepare('UPDATE traspaso SET folio=? WHERE id_traspaso=?')->execute([$folio,$id]);
       $line = $pdo->prepare('INSERT INTO traspaso_bien (id_traspaso,id_bien,id_resguardante_origen,id_resguardo_origen,id_ubicacion_destino,ubicacion_sin_cambio,origen_snapshot) VALUES (?,?,?,?,?,?,?)');
+      $observacionesBien = is_array($datos['observaciones_bien'] ?? null) ? $datos['observaciones_bien'] : [];
+      $observacionesBienTocadas = is_array($datos['observaciones_bien_tocadas'] ?? null) ? $datos['observaciones_bien_tocadas'] : [];
       foreach ($bienes as $bien) {
         $snapshot = [
           'unidad' => ['id' => (int)$bien['id_unidad'], 'nombre' => $bien['nombre_unidad'], 'codigo_ua' => $bien['codigo_ua']],
@@ -283,9 +332,16 @@ class TraspasoModel extends Model
           $valid = $pdo->prepare('SELECT id_ubicacion FROM ubicacion WHERE id_ubicacion=?'); $valid->execute([$location]);
           if (!$valid->fetchColumn()) throw new RuntimeException('La ubicación seleccionada no existe.');
         }
+        $bienId = (int)$bien['id_bien'];
+        if ((string)($observacionesBienTocadas[$bienId] ?? $observacionesBienTocadas[(string)$bienId] ?? '') === '1' && (array_key_exists($bienId, $observacionesBien) || array_key_exists((string)$bienId, $observacionesBien))) {
+          $observacion = trim((string)($observacionesBien[$bienId] ?? $observacionesBien[(string)$bienId] ?? ''));
+          if (mb_strlen($observacion, 'UTF-8') > 500) throw new InvalidArgumentException('Las observaciones de un bien no pueden exceder 500 caracteres.');
+          $pdo->prepare('UPDATE bien SET observaciones=? WHERE id_bien=?')->execute([$observacion !== '' ? $observacion : null, $bienId]);
+        }
         $line->execute([$id,$bien['id_bien'],$bien['id_resguardante'],$bien['id_resguardo'],$location,$location ? 0 : 1,json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
       }
       self::eventoEn($pdo,$id,$usuarioId,'CREACION',null,$estadoInicial,null,['folio'=>$folio,'tipo'=>$tipo,'resguardante_origen'=>$resguardanteOrigen,'bienes'=>$idsBien]);
+      self::audit($pdo,'CREATE_TRANSFER','traspaso',$id,$usuarioId,'traspaso-'.$id,null,['folio'=>$folio,'tipo'=>$tipo,'estado'=>$estadoInicial,'unidad_origen'=>$origenId,'unidad_destino'=>$destinoId,'resguardante_origen'=>$resguardanteOrigen,'resguardante_destino'=>$resguardanteDestino,'bienes'=>$idsBien]);
       if ($transaccionPropia) $pdo->commit();
       return $id;
     } catch (Throwable $e) { if ($transaccionPropia && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
@@ -299,8 +355,10 @@ class TraspasoModel extends Model
     if (($datos['tipo'] ?? '') !== $actual['tipo'] || (int)($datos['id_unidad_origen']??0)!==(int)$actual['id_unidad_origen'] || (int)($datos['id_unidad_destino']??0)!==(int)$actual['id_unidad_destino'] || (int)($datos['id_resguardante_destino']??0)!==(int)$actual['id_resguardante_destino'] || array_map('intval',$idsBien)!==array_map(static fn($r)=>(int)$r['id_bien'],$actual['bienes'])) throw new RuntimeException('No se permiten cambios de bienes, unidades o resguardante desde esta edición.');
     $pdo=parent::connect(true); if($pdo->inTransaction())$pdo->commit(); $pdo->beginTransaction();
     try { $s=$pdo->prepare("SELECT estado,id_usuario_creador FROM traspaso WHERE id_traspaso=? FOR UPDATE");$s->execute([$id]);$locked=$s->fetch(PDO::FETCH_ASSOC);if(!$locked||$locked['estado']!=='PENDIENTE_VALIDACION')throw new RuntimeException('El expediente cambió de estado; vuelve a cargarlo.');if((int)$locked['id_usuario_creador']!==$usuarioId&&(string)(get_user('rol')?:'')!=='admin')throw new RuntimeException('Solo quien creó el expediente o un administrador puede modificarlo.');
-      $s=$pdo->prepare('UPDATE traspaso SET motivo=?,observaciones=? WHERE id_traspaso=?');$s->execute([trim((string)($datos['motivo']??''))?:null,trim((string)($datos['observaciones']??''))?:null,$id]);
-      self::eventoEn($pdo,$id,$usuarioId,'MODIFICACION','PENDIENTE_VALIDACION','PENDIENTE_VALIDACION',null,['antes'=>['motivo'=>$actual['motivo'],'observaciones'=>$actual['observaciones']],'despues'=>['motivo'=>$datos['motivo']??null,'observaciones'=>$datos['observaciones']??null]]);$pdo->commit();
+      $nuevoMotivo=trim((string)($datos['motivo']??''))?:null;$nuevasObservaciones=trim((string)($datos['observaciones']??''))?:null;if((string)($actual['motivo']??'')===(string)($nuevoMotivo??'')&&(string)($actual['observaciones']??'')===(string)($nuevasObservaciones??'')){$pdo->commit();return;}
+      $s=$pdo->prepare('UPDATE traspaso SET motivo=?,observaciones=? WHERE id_traspaso=?');$s->execute([$nuevoMotivo,$nuevasObservaciones,$id]);
+      self::eventoEn($pdo,$id,$usuarioId,'MODIFICACION','PENDIENTE_VALIDACION','PENDIENTE_VALIDACION',null,['antes'=>['motivo'=>$actual['motivo'],'observaciones'=>$actual['observaciones']],'despues'=>['motivo'=>$datos['motivo']??null,'observaciones'=>$datos['observaciones']??null]]);
+      self::audit($pdo,'UPDATE_TRANSFER','traspaso',$id,$usuarioId,'traspaso-'.$id,['motivo'=>$actual['motivo'],'observaciones'=>$actual['observaciones']],['motivo'=>$nuevoMotivo,'observaciones'=>$nuevasObservaciones],'Se actualizaron los datos editables del traspaso.');$pdo->commit();
     } catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -311,8 +369,10 @@ class TraspasoModel extends Model
     try{$s=$pdo->prepare('SELECT estado,motivo,observaciones,id_usuario_creador FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$current=$s->fetch(PDO::FETCH_ASSOC);if(!$current||$current['estado']!=='VALIDADO')throw new RuntimeException('Los datos solo pueden editarse en un expediente validado y no completado.');if((int)$current['id_usuario_creador']!==$usuarioId&&(string)(get_user('rol')?:'')!=='admin')throw new RuntimeException('Solo quien creó el expediente o un administrador puede modificarlo.');
       $s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento IN ('FIRMA_DOCUMENTO','CARGA_DOCUMENTO_FIRMADO')");$s->execute([$id]);if((int)$s->fetchColumn()>0)throw new RuntimeException('Ya se cargó evidencia firmada. No se pueden editar los datos firmados.');
       $s=$pdo->prepare('SELECT COALESCE(MAX(id_traspaso_documento),0)+1 FROM traspaso_documento WHERE id_traspaso=?');$s->execute([$id]);$from=(int)$s->fetchColumn();
+      if((string)($current['motivo']??'')===$motivo&&(string)($current['observaciones']??'')===$observaciones){$pdo->commit();return;}
       $pdo->prepare("UPDATE traspaso SET motivo=?,observaciones=? WHERE id_traspaso=?")->execute([$motivo?:null,$observaciones?:null,$id]);
-      self::eventoEn($pdo,$id,$usuarioId,'EDICION_DATOS_DOCUMENTO',$current['estado'],$current['estado'],null,['documento_desde'=>$from,'antes'=>['motivo'=>$current['motivo'],'observaciones'=>$current['observaciones']],'despues'=>['motivo'=>$motivo,'observaciones'=>$observaciones]]);$pdo->commit();
+      self::eventoEn($pdo,$id,$usuarioId,'EDICION_DATOS_DOCUMENTO',$current['estado'],$current['estado'],null,['documento_desde'=>$from,'antes'=>['motivo'=>$current['motivo'],'observaciones'=>$current['observaciones']],'despues'=>['motivo'=>$motivo,'observaciones'=>$observaciones]]);
+      self::audit($pdo,'UPDATE_DOCUMENT_DATA','traspaso',$id,$usuarioId,'traspaso-'.$id,['motivo'=>$current['motivo'],'observaciones'=>$current['observaciones']],['motivo'=>$motivo,'observaciones'=>$observaciones],'Se actualizaron los datos que se incorporarán a nuevas versiones documentales.');$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -330,12 +390,13 @@ class TraspasoModel extends Model
       if(!$document||empty($document['id_bien'])||$document['tipo_documento']!=='BAJA_RESGUARDANTE')throw new RuntimeException('Selecciona una baja de resguardante asociada al expediente.');
       $bienId=(int)$document['id_bien'];$s=$pdo->prepare('SELECT id_resguardante_origen FROM traspaso_bien WHERE id_traspaso=? AND id_bien=? FOR UPDATE');$s->execute([$id,$bienId]);$item=$s->fetch(PDO::FETCH_ASSOC);
       if(!$item||empty($item['id_resguardante_origen']))throw new RuntimeException('El bien no requiere una baja de resguardante.');
-      if(self::documentoVigente($pdo,$id,$bienId,'BAJA_RESGUARDANTE',self::documentoMinimoVigente($pdo,$id))!==$documentoId)throw new RuntimeException('La baja seleccionada ya no es la versión vigente. Actualiza el expediente.');
-      $s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='CARGA_DOCUMENTO_FIRMADO' AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_origen'))=CAST(? AS CHAR)");$s->execute([$id,$documentoId]);if((int)$s->fetchColumn()>0)throw new RuntimeException('Ya se cargó evidencia firmada para esta baja. No se pueden modificar sus datos.');
+      if(self::documentoVigenteEditable($pdo,$id,$bienId,'BAJA_RESGUARDANTE',self::documentoMinimoVigente($pdo,$id))!==$documentoId)throw new RuntimeException('La baja seleccionada ya no es la versión vigente. Actualiza el expediente.');
+      if(self::evidenciaVigenteValidada($pdo,$id,$documentoId))throw new RuntimeException('La evidencia vigente ya fue validada. No se pueden modificar los datos de esta baja.');
       $s=$pdo->prepare("SELECT metadatos FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='EDICION_CCP_BAJA' ORDER BY id_traspaso_evento DESC");$s->execute([$id]);$anteriores=['ccp'=>'','observaciones'=>null];
       foreach($s->fetchAll(PDO::FETCH_COLUMN) as $json){$meta=json_decode((string)$json,true)?:[];if((int)($meta['bien']??0)===$bienId){$anteriores['ccp']=str_replace(["\r\n","\r"],"\n",(string)($meta['ccp']??''));if(array_key_exists('observaciones',$meta))$anteriores['observaciones']=str_replace(["\r\n","\r"],"\n",(string)$meta['observaciones']);break;}}
       if($anteriores['ccp']===$ccp&&$anteriores['observaciones']===$observaciones){$pdo->commit();return;}
-      self::eventoEn($pdo,$id,$usuarioId,'EDICION_CCP_BAJA',$transfer['estado'],$transfer['estado'],null,['bien'=>$bienId,'documento_baja'=>$documentoId,'ccp'=>$ccp,'observaciones'=>$observaciones]);$pdo->commit();
+      self::eventoEn($pdo,$id,$usuarioId,'EDICION_CCP_BAJA',$transfer['estado'],$transfer['estado'],null,['bien'=>$bienId,'documento_baja'=>$documentoId,'ccp'=>$ccp,'observaciones'=>$observaciones]);
+      self::audit($pdo,'UPDATE_DOCUMENT_DATA','traspaso_documento',$documentoId,$usuarioId,'traspaso-'.$id.'-doc-'.$documentoId,$anteriores,['ccp'=>$ccp,'observaciones'=>$observaciones,'id_traspaso'=>$id,'id_bien'=>$bienId,'tipo_documento'=>'BAJA_RESGUARDANTE'],'Se editaron datos de la Baja de resguardante.');$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -350,11 +411,12 @@ class TraspasoModel extends Model
       if(!$transfer||$transfer['estado']!=='VALIDADO')throw new RuntimeException('La tarjeta solo puede editarse en un expediente validado.');self::assertOwner($transfer,$usuarioId);
       $s=$pdo->prepare("SELECT id_bien,tipo_documento FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE");$s->execute([$documentoId,$id]);$document=$s->fetch(PDO::FETCH_ASSOC);
       if(!$document||empty($document['id_bien'])||$document['tipo_documento']!=='TARJETA_RESGUARDO')throw new RuntimeException('Selecciona una Tarjeta de Resguardo asociada al expediente.');
-      $bienId=(int)$document['id_bien'];if(self::documentoVigente($pdo,$id,$bienId,'TARJETA_RESGUARDO',self::documentoMinimoVigente($pdo,$id))!==$documentoId)throw new RuntimeException('La tarjeta seleccionada ya no es la versión vigente. Actualiza el expediente.');
-      $s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='CARGA_DOCUMENTO_FIRMADO' AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_origen'))=CAST(? AS CHAR)");$s->execute([$id,$documentoId]);if((int)$s->fetchColumn()>0)throw new RuntimeException('Ya se cargó evidencia firmada. No se puede modificar esta tarjeta.');
+      $bienId=(int)$document['id_bien'];if(self::documentoVigenteEditable($pdo,$id,$bienId,'TARJETA_RESGUARDO',self::documentoMinimoVigente($pdo,$id))!==$documentoId)throw new RuntimeException('La tarjeta seleccionada ya no es la versión vigente. Actualiza el expediente.');
+      if(self::evidenciaVigenteValidada($pdo,$id,$documentoId))throw new RuntimeException('La evidencia vigente ya fue validada. No se puede modificar esta tarjeta.');
       $s=$pdo->prepare("SELECT metadatos FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='EDICION_TARJETA_RESGUARDO' ORDER BY id_traspaso_evento DESC");$s->execute([$id]);$previous=[];foreach($s->fetchAll(PDO::FETCH_COLUMN) as $json){$meta=json_decode((string)$json,true)?:[];if((int)($meta['bien']??0)===$bienId){$previous=$meta['campos']??[];break;}}
       if($previous===$limpios){$pdo->commit();return;}
-      self::eventoEn($pdo,$id,$usuarioId,'EDICION_TARJETA_RESGUARDO',$transfer['estado'],$transfer['estado'],null,['bien'=>$bienId,'documento_tarjeta'=>$documentoId,'campos'=>$limpios]);$pdo->commit();
+      self::eventoEn($pdo,$id,$usuarioId,'EDICION_TARJETA_RESGUARDO',$transfer['estado'],$transfer['estado'],null,['bien'=>$bienId,'documento_tarjeta'=>$documentoId,'campos'=>$limpios]);
+      self::audit($pdo,'UPDATE_DOCUMENT_DATA','traspaso_documento',$documentoId,$usuarioId,'traspaso-'.$id.'-doc-'.$documentoId,$previous,$limpios+['id_traspaso'=>$id,'id_bien'=>$bienId,'tipo_documento'=>'TARJETA_RESGUARDO'],'Se editaron datos de la Tarjeta de resguardo.');$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -370,28 +432,35 @@ class TraspasoModel extends Model
       if(!$transfer||$transfer['estado']!=='VALIDADO')throw new RuntimeException('El Resguardo del equipo solo puede editarse en un expediente validado.');self::assertOwner($transfer,$usuarioId);
       $s=$pdo->prepare("SELECT id_bien,tipo_documento FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE");$s->execute([$documentoId,$id]);$document=$s->fetch(PDO::FETCH_ASSOC);
       if(!$document||empty($document['id_bien'])||$document['tipo_documento']!=='RESGUARDO_EQUIPO')throw new RuntimeException('Selecciona un Resguardo del equipo asociado al expediente.');
-      $bienId=(int)$document['id_bien'];if(self::documentoVigente($pdo,$id,$bienId,'RESGUARDO_EQUIPO',self::documentoMinimoVigente($pdo,$id))!==$documentoId)throw new RuntimeException('El documento seleccionado ya no es la versión vigente. Actualiza el expediente.');
-      $s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='CARGA_DOCUMENTO_FIRMADO' AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_origen'))=CAST(? AS CHAR)");$s->execute([$id,$documentoId]);if((int)$s->fetchColumn()>0)throw new RuntimeException('Ya se cargó evidencia firmada. No se puede modificar este Resguardo del equipo.');
+      $bienId=(int)$document['id_bien'];if(self::documentoVigenteEditable($pdo,$id,$bienId,'RESGUARDO_EQUIPO',self::documentoMinimoVigente($pdo,$id))!==$documentoId)throw new RuntimeException('El documento seleccionado ya no es la versión vigente. Actualiza el expediente.');
+      if(self::evidenciaVigenteValidada($pdo,$id,$documentoId))throw new RuntimeException('La evidencia vigente ya fue validada. No se puede modificar este Resguardo del equipo.');
       $s=$pdo->prepare("SELECT metadatos FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='EDICION_RESGUARDO_EQUIPO' ORDER BY id_traspaso_evento DESC");$s->execute([$id]);$previous=[];foreach($s->fetchAll(PDO::FETCH_COLUMN) as $json){$meta=json_decode((string)$json,true)?:[];if((int)($meta['bien']??0)===$bienId){$previous=$meta['campos']??[];break;}}
       if($previous===$limpios){$pdo->commit();return;}
-      self::eventoEn($pdo,$id,$usuarioId,'EDICION_RESGUARDO_EQUIPO',$transfer['estado'],$transfer['estado'],null,['bien'=>$bienId,'documento_resguardo_equipo'=>$documentoId,'campos'=>$limpios]);$pdo->commit();
+      self::eventoEn($pdo,$id,$usuarioId,'EDICION_RESGUARDO_EQUIPO',$transfer['estado'],$transfer['estado'],null,['bien'=>$bienId,'documento_resguardo_equipo'=>$documentoId,'campos'=>$limpios]);
+      self::audit($pdo,'UPDATE_DOCUMENT_DATA','traspaso_documento',$documentoId,$usuarioId,'traspaso-'.$id.'-doc-'.$documentoId,$previous,$limpios+['id_traspaso'=>$id,'id_bien'=>$bienId,'tipo_documento'=>'RESGUARDO_EQUIPO'],'Se editaron datos del Resguardo del equipo.');$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
   /** Validación documental de TI; la autorización es externa y está en el oficio cargado. */
   public static function validarOficio(int $id,int $usuarioId):void
-  { self::transicion($id,$usuarioId,'PENDIENTE_VALIDACION',static function(PDO $pdo,array $t)use($id,$usuarioId){$s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_documento WHERE id_traspaso=? AND tipo_documento='OFICIO_AUTORIZACION'");$s->execute([$id]);if(!(int)$s->fetchColumn())throw new RuntimeException('El expediente no conserva el oficio externo.');$pdo->prepare("UPDATE traspaso SET estado='VALIDADO',id_usuario_autoriza=?,fecha_autorizacion=NOW() WHERE id_traspaso=?")->execute([$usuarioId,$id]);self::eventoEn($pdo,$id,$usuarioId,'VALIDACION_DOCUMENTAL','PENDIENTE_VALIDACION','VALIDADO','El administrador validó documentalmente el oficio externo.');}); }
+  { self::transicion($id,$usuarioId,'PENDIENTE_VALIDACION',static function(PDO $pdo,array $t)use($id,$usuarioId){$s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_documento WHERE id_traspaso=? AND tipo_documento='OFICIO_AUTORIZACION'");$s->execute([$id]);if(!(int)$s->fetchColumn())throw new RuntimeException('El expediente no conserva el oficio externo.');$pdo->prepare("UPDATE traspaso SET estado='VALIDADO',id_usuario_autoriza=?,fecha_autorizacion=NOW() WHERE id_traspaso=?")->execute([$usuarioId,$id]);self::eventoEn($pdo,$id,$usuarioId,'VALIDACION_DOCUMENTAL','PENDIENTE_VALIDACION','VALIDADO','El administrador validó documentalmente el oficio externo.');self::audit($pdo,'VALIDATE_TRANSFER_DOCUMENT','traspaso',$id,$usuarioId,'traspaso-'.$id,['estado'=>'PENDIENTE_VALIDACION'],['estado'=>'VALIDADO','id_usuario_autoriza'=>$usuarioId],'Se validó el oficio de autorización del traspaso.');}); }
 
   /** Valida la versión exacta de evidencia vigente para un documento del expediente. */
-  public static function validarEvidencia(int $id,int $documentoOrigen,int $evidenciaId,int $usuarioId):void
+  public static function validarEvidencia(int $id,int $documentoOrigen,int $evidenciaId,int $usuarioId):bool
   {
     $pdo=parent::connect(true);if($pdo->inTransaction())$pdo->commit();$pdo->beginTransaction();
-    try{$s=$pdo->prepare('SELECT estado,id_usuario_creador FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$transfer=$s->fetch(PDO::FETCH_ASSOC);if(!$transfer||$transfer['estado']!=='VALIDADO')throw new RuntimeException('La evidencia solo puede validarse en un expediente validado.');
+    try{$s=$pdo->prepare('SELECT estado,id_usuario_creador FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$transfer=$s->fetch(PDO::FETCH_ASSOC);if(!$transfer||!in_array($transfer['estado'],['VALIDADO','COMPLETADO'],true))throw new RuntimeException('La evidencia solo puede validarse en un expediente validado o completado.');
       $source=$pdo->prepare('SELECT id_bien,tipo_documento,ruta_interna,sha256,tamano_bytes FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE');$source->execute([$documentoOrigen,$id]);$origin=$source->fetch(PDO::FETCH_ASSOC);if(!$origin||empty($origin['id_bien'])||!in_array($origin['tipo_documento'],['TARJETA_RESGUARDO','RESGUARDO_EQUIPO','BAJA_RESGUARDANTE'],true)||self::documentoVigente($pdo,$id,(int)$origin['id_bien'],(string)$origin['tipo_documento'])!==$documentoOrigen)throw new RuntimeException('El documento generado ya no es la versión vigente. Actualiza el expediente.');$sourceVerification=TraspasoDocumentService::verificarDocumento((string)$origin['ruta_interna'],(string)$origin['sha256'],(int)$origin['tamano_bytes']);if(!$sourceVerification['disponible'])throw new RuntimeException('No se puede validar la evidencia: el documento origen no está disponible ('.$sourceVerification['mensaje'].').');
       $current=self::evidenciaVigente($pdo,$id,$documentoOrigen);if($current!==$evidenciaId)throw new RuntimeException('La evidencia seleccionada ya fue reemplazada. Actualiza el expediente antes de validar.');$file=$pdo->prepare('SELECT id_bien,tipo_documento,id_documento_anterior,ruta_interna,sha256,tamano_bytes FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE');$file->execute([$evidenciaId,$id]);$evidence=$file->fetch(PDO::FETCH_ASSOC);if(!$evidence||(int)$evidence['id_bien']!==(int)$origin['id_bien']||$evidence['tipo_documento']!==$origin['tipo_documento']||(int)$evidence['id_documento_anterior']!==$documentoOrigen)throw new RuntimeException('El archivo no corresponde a la evidencia firmada de este documento.');$evidenceVerification=TraspasoDocumentService::verificarDocumento((string)$evidence['ruta_interna'],(string)$evidence['sha256'],(int)$evidence['tamano_bytes']);if(!$evidenceVerification['disponible'])throw new RuntimeException('No se puede validar la evidencia: el archivo firmado no está disponible ('.$evidenceVerification['mensaje'].').');
       if(self::evidenciaTieneDecision($pdo,$id,$documentoOrigen,$evidenciaId))throw new RuntimeException('La evidencia vigente ya fue revisada. Actualiza el expediente.');
       $meta=['documento_origen'=>$documentoOrigen,'documento_evidencia'=>$evidenciaId,'tipo'=>$origin['tipo_documento'],'bien'=>(int)$origin['id_bien']];
-      self::eventoEn($pdo,$id,$usuarioId,'VALIDACION_EVIDENCIA','VALIDADO','VALIDADO',null,$meta);$pdo->commit();
+       self::eventoEn($pdo,$id,$usuarioId,'VALIDACION_EVIDENCIA','VALIDADO','VALIDADO',null,$meta);self::audit($pdo,'VALIDATE_EVIDENCE','traspaso_documento',$evidenciaId,$usuarioId,'traspaso-'.$id.'-evidencia-'.$evidenciaId,['estado'=>'PENDIENTE'],['estado'=>'VALIDADO','documento_origen'=>$documentoOrigen,'tipo_documento'=>$origin['tipo_documento'],'id_bien'=>(int)$origin['id_bien']],'Se validó la evidencia firmada del documento.');
+       $completado=false;
+       if ((string)$transfer['estado']==='VALIDADO' && self::documentosObligatoriosFirmados($pdo,$id)) {
+         self::completarEnTransaccion($pdo,$id,$usuarioId);
+         $completado=true;
+       }
+       $pdo->commit();return $completado;
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -400,11 +469,11 @@ class TraspasoModel extends Model
   {
     $motivo=trim($motivo);if($motivo==='')throw new InvalidArgumentException('Indica el motivo del rechazo de la evidencia.');if(mb_strlen($motivo,'UTF-8')>500)throw new InvalidArgumentException('El motivo de rechazo no puede exceder 500 caracteres.');
     $pdo=parent::connect(true);if($pdo->inTransaction())$pdo->commit();$pdo->beginTransaction();
-    try{$s=$pdo->prepare('SELECT estado FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$transfer=$s->fetch(PDO::FETCH_ASSOC);if(!$transfer||$transfer['estado']!=='VALIDADO')throw new RuntimeException('La evidencia solo puede rechazarse en un expediente validado.');
+    try{$s=$pdo->prepare('SELECT estado FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$transfer=$s->fetch(PDO::FETCH_ASSOC);if(!$transfer||!in_array($transfer['estado'],['VALIDADO','COMPLETADO'],true))throw new RuntimeException('La evidencia solo puede rechazarse en un expediente validado o completado.');
       $source=$pdo->prepare('SELECT id_bien,tipo_documento FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE');$source->execute([$documentoOrigen,$id]);$origin=$source->fetch(PDO::FETCH_ASSOC);if(!$origin||empty($origin['id_bien'])||!in_array($origin['tipo_documento'],['TARJETA_RESGUARDO','RESGUARDO_EQUIPO','BAJA_RESGUARDANTE'],true)||self::documentoVigente($pdo,$id,(int)$origin['id_bien'],(string)$origin['tipo_documento'])!==$documentoOrigen)throw new RuntimeException('El documento generado ya no es la versión vigente. Actualiza el expediente.');
       $current=self::evidenciaVigente($pdo,$id,$documentoOrigen);if($current!==$evidenciaId)throw new RuntimeException('La evidencia seleccionada ya fue reemplazada. Actualiza el expediente antes de rechazar.');$file=$pdo->prepare('SELECT id_bien,tipo_documento,id_documento_anterior FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE');$file->execute([$evidenciaId,$id]);$evidence=$file->fetch(PDO::FETCH_ASSOC);if(!$evidence||(int)$evidence['id_bien']!==(int)$origin['id_bien']||$evidence['tipo_documento']!==$origin['tipo_documento']||(int)$evidence['id_documento_anterior']!==$documentoOrigen)throw new RuntimeException('El archivo no corresponde a la evidencia firmada de este documento.');
       if(self::evidenciaTieneDecision($pdo,$id,$documentoOrigen,$evidenciaId))throw new RuntimeException('La evidencia vigente ya fue revisada. Actualiza el expediente.');
-      $meta=['documento_origen'=>$documentoOrigen,'documento_evidencia'=>$evidenciaId,'tipo'=>$origin['tipo_documento'],'bien'=>(int)$origin['id_bien']];self::eventoEn($pdo,$id,$usuarioId,'RECHAZO_EVIDENCIA','VALIDADO','VALIDADO',$motivo,$meta);$pdo->commit();
+      $meta=['documento_origen'=>$documentoOrigen,'documento_evidencia'=>$evidenciaId,'tipo'=>$origin['tipo_documento'],'bien'=>(int)$origin['id_bien']];self::eventoEn($pdo,$id,$usuarioId,'RECHAZO_EVIDENCIA','VALIDADO','VALIDADO',$motivo,$meta);self::audit($pdo,'REJECT_EVIDENCE','traspaso_documento',$evidenciaId,$usuarioId,'traspaso-'.$id.'-evidencia-'.$evidenciaId,['estado'=>'PENDIENTE'],['estado'=>'RECHAZADO','documento_origen'=>$documentoOrigen],$motivo);$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -412,10 +481,29 @@ class TraspasoModel extends Model
   public static function autorizar(int $id,int $usuarioId):void { self::validarOficio($id,$usuarioId); }
 
   public static function rechazar(int $id,int $usuarioId,string $motivo):void
-  { throw new RuntimeException('El flujo interno valida documentalmente el oficio y no permite rechazar la autorización externa.'); }
+  {
+    $motivo=trim($motivo);if($motivo==='')throw new InvalidArgumentException('Indica el motivo del rechazo del oficio.');if(mb_strlen($motivo,'UTF-8')>500)throw new InvalidArgumentException('El motivo de rechazo no puede exceder 500 caracteres.');
+    self::transicionAny($id,$usuarioId,['PENDIENTE_VALIDACION'],static function(PDO $pdo,array $t)use($id,$usuarioId,$motivo){
+      $s=$pdo->prepare("SELECT id_traspaso_documento FROM traspaso_documento WHERE id_traspaso=? AND tipo_documento='OFICIO_AUTORIZACION' ORDER BY id_traspaso_documento DESC LIMIT 1");$s->execute([$id]);$documento=$s->fetchColumn();if(!$documento)throw new RuntimeException('El expediente no conserva el oficio externo que se intenta rechazar.');
+      $pdo->prepare("UPDATE traspaso SET estado='RECHAZADO',id_usuario_rechaza=?,fecha_rechazo=NOW(),motivo_rechazo=?,id_usuario_autoriza=NULL,fecha_autorizacion=NULL WHERE id_traspaso=?")->execute([$usuarioId,$motivo,$id]);
+      self::eventoEn($pdo,$id,$usuarioId,'RECHAZO_OFICIO','PENDIENTE_VALIDACION','RECHAZADO',$motivo,['documento'=>(int)$documento]);self::audit($pdo,'REJECT','traspaso',$id,$usuarioId,'traspaso-'.$id,['estado'=>'PENDIENTE_VALIDACION'],['estado'=>'RECHAZADO','documento'=>(int)$documento],$motivo);
+    });
+  }
 
   public static function cancelar(int $id,int $usuarioId,string $motivo=''):void
-  { throw new RuntimeException('El proceso no contempla cancelar una autorización externa desde el expediente.'); }
+  {
+    $motivo=trim($motivo);if($motivo==='')throw new InvalidArgumentException('Indica el motivo de cancelación.');if(mb_strlen($motivo,'UTF-8')>500)throw new InvalidArgumentException('El motivo de cancelación no puede exceder 500 caracteres.');
+    $pdo=parent::connect(true);if($pdo->inTransaction())$pdo->commit();$pdo->beginTransaction();
+    try{
+      $s=$pdo->prepare('SELECT * FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$t=$s->fetch(PDO::FETCH_ASSOC);if(!$t)throw new RuntimeException('El expediente no existe.');
+      $estado=(string)$t['estado'];if(!in_array($estado,['PENDIENTE_VALIDACION','VALIDADO','RECHAZADO'],true))throw new RuntimeException($estado==='CANCELADO'?'El expediente ya está cancelado.':'El expediente ya fue ejecutado y no puede cancelarse.');
+      $s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='EJECUCION'");$s->execute([$id]);if((int)$s->fetchColumn()>0)throw new RuntimeException('El expediente ya tiene una ejecución patrimonial registrada.');
+      $s=$pdo->prepare('SELECT COUNT(*) FROM traspaso_bien WHERE id_traspaso=? AND (id_resguardo_destino IS NOT NULL OR id_movimiento IS NOT NULL)');$s->execute([$id]);if((int)$s->fetchColumn()>0)throw new RuntimeException('El expediente ya tiene custodia o movimiento patrimonial asociado.');
+      $s=$pdo->prepare('SELECT COUNT(*) FROM baja_resguardo br JOIN traspaso_bien tb ON tb.id_resguardo_origen=br.id_resguardo AND tb.id_bien=br.id_bien WHERE tb.id_traspaso=?');$s->execute([$id]);if((int)$s->fetchColumn()>0)throw new RuntimeException('El expediente ya tiene una baja de resguardo asociada.');
+      $operationId='traspaso-'.$id.'-cancel';$u=$pdo->prepare("UPDATE traspaso SET estado='CANCELADO',id_usuario_cancela=?,fecha_cancelacion=NOW(),motivo_cancelacion=? WHERE id_traspaso=? AND estado=?");$u->execute([$usuarioId,$motivo,$id,$estado]);if($u->rowCount()!==1)throw new RuntimeException('El expediente cambió mientras se intentaba cancelar.');
+      self::eventoEn($pdo,$id,$usuarioId,'CANCELACION',$estado,'CANCELADO',$motivo,['folio'=>$t['folio'],'operation_id'=>$operationId]);self::audit($pdo,'CANCEL_TRANSFER','traspaso',$id,$usuarioId,$operationId,['estado'=>$estado],['estado'=>'CANCELADO','motivo'=>$motivo],'Se canceló administrativamente el expediente sin modificar bienes ni custodias.');$pdo->commit();
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+  }
 
   public static function confirmarEntrega(int $id,int $usuarioId,string $tipoEntrega,string $responsableFisico=''):void
   {
@@ -432,6 +520,7 @@ class TraspasoModel extends Model
       $pdo->prepare("UPDATE traspaso SET tipo_entrega=?,id_resguardante_entrega=?,id_usuario_entrega_persona=?,id_usuario_confirma_entrega=?,fecha_entrega=NOW() WHERE id_traspaso=?")
         ->execute([$tipoEntrega,$personId,$tipoEntrega==='ADMINISTRADOR'?$usuarioId:null,$usuarioId,$id]);
       self::eventoEn($pdo,$id,$usuarioId,'ENTREGA_REGISTRADA','VALIDADO','VALIDADO',null,['tipo_entrega'=>$tipoEntrega,'resguardante'=>$personId,'responsable_fisico'=>trim($responsableFisico)]);
+      self::audit($pdo,'REGISTER_TRANSFER_DELIVERY','traspaso',$id,$usuarioId,'traspaso-'.$id,['fecha_entrega'=>null,'tipo_entrega'=>null],['fecha_entrega'=>'registrada','tipo_entrega'=>$tipoEntrega],'Se registró la entrega física del traspaso.');
     });
   }
 
@@ -450,27 +539,33 @@ class TraspasoModel extends Model
       $rid=(int)$t['id_resguardante_destino'];$s=$pdo->prepare('SELECT id_resguardante,id_unidad,activo FROM resguardante WHERE id_resguardante=? FOR UPDATE');$s->execute([$rid]);$receiver=$s->fetch(PDO::FETCH_ASSOC);
       if(!$receiver||(int)$receiver['activo']!==1||(int)$receiver['id_unidad']!==(int)$t['id_unidad_destino'])throw new RuntimeException('El nuevo resguardante ya no es válido para la unidad destino.');
       $pdo->prepare('UPDATE traspaso SET id_usuario_confirma_recepcion=?,fecha_recepcion=NOW() WHERE id_traspaso=?')->execute([$usuarioId,$id]);
-      self::eventoEn($pdo,$id,$usuarioId,'RECEPCION_REGISTRADA','VALIDADO','VALIDADO',null,['resguardante_receptor'=>$rid,'responsable_fisico'=>trim($responsableFisico)]);$pdo->commit();
+      self::eventoEn($pdo,$id,$usuarioId,'RECEPCION_REGISTRADA','VALIDADO','VALIDADO',null,['resguardante_receptor'=>$rid,'responsable_fisico'=>trim($responsableFisico)]);self::audit($pdo,'REGISTER_TRANSFER_RECEIPT','traspaso',$id,$usuarioId,'traspaso-'.$id,['fecha_recepcion'=>null],['fecha_recepcion'=>'registrada'],'Se registró la recepción física del traspaso.');$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
   public static function registrarDocumento(int $id,string $tipo,string $ruta,string $nombre,string $mime,int $bytes,string $hash,int $usuarioId,?int $anterior=null,?int $bienId=null,?array $metadata=null,?PDO $pdo=null):int
   {
     $transaccionPropia=$pdo===null;$pdo??=parent::connect(true);if($transaccionPropia){if($pdo->inTransaction())$pdo->commit();$pdo->beginTransaction();}elseif(!$pdo->inTransaction())throw new RuntimeException('El registro coordinado del documento requiere una transacción activa.');
     try{$s=$pdo->prepare('SELECT estado,id_usuario_creador FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$transfer=$s->fetch(PDO::FETCH_ASSOC);$estado=$transfer['estado']??null;if(!$estado)throw new RuntimeException('No existe el expediente.');self::assertOwner($transfer,$usuarioId);
-      if($tipo==='OFICIO_AUTORIZACION'&&!in_array($estado,['PENDIENTE_VALIDACION','VALIDADO'],true))throw new RuntimeException('El oficio solo puede cargarse antes de completar el expediente.');
+      if($tipo==='OFICIO_AUTORIZACION'){
+        if($estado==='VALIDADO')throw new RuntimeException('El oficio ya fue validado y no puede reemplazarse.');
+        if(!in_array($estado,['PENDIENTE_VALIDACION','RECHAZADO'],true))throw new RuntimeException('El oficio solo puede cargarse antes de completar el expediente.');
+      }
       if(in_array($tipo,['TARJETA_RESGUARDO','RESGUARDO_EQUIPO','BAJA_RESGUARDANTE'],true)){
         if($estado!=='VALIDADO'||!$bienId||!$anterior)throw new RuntimeException('Selecciona un documento vigente del expediente para reemplazarlo.');
         $current=self::documentoVigente($pdo,$id,$bienId,$tipo);
         if($current!==$anterior)throw new RuntimeException('El documento seleccionado ya no es la versión vigente. Actualiza el expediente.');
-        $s=$pdo->prepare('SELECT id_traspaso_documento,id_bien,tipo_documento FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE');$s->execute([$anterior,$id]);$old=$s->fetch(PDO::FETCH_ASSOC);
+        $s=$pdo->prepare('SELECT id_traspaso_documento,id_bien,tipo_documento,nombre_original,version FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE');$s->execute([$anterior,$id]);$old=$s->fetch(PDO::FETCH_ASSOC);
         if(!$old||(int)$old['id_bien']!==$bienId||$old['tipo_documento']!==$tipo)throw new RuntimeException('El documento no corresponde al bien y tipo seleccionados.');
         if(self::tieneEvidencia($pdo,$id,$anterior))throw new RuntimeException('No se puede sustituir un documento que ya tiene evidencia firmada.');
       }
-      if($tipo==='OFICIO_AUTORIZACION'&&$estado==='VALIDADO'){$pdo->prepare("UPDATE traspaso SET estado='PENDIENTE_VALIDACION',id_usuario_autoriza=NULL,fecha_autorizacion=NULL WHERE id_traspaso=?")->execute([$id]);self::eventoEn($pdo,$id,$usuarioId,'OFICIO_REEMPLAZADO','VALIDADO','PENDIENTE_VALIDACION','El reemplazo del oficio requiere nueva validación documental.');$estado='PENDIENTE_VALIDACION';}
+      if ($anterior !== null && !isset($old)) { $s=$pdo->prepare('SELECT id_traspaso_documento,nombre_original,version FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE'); $s->execute([$anterior,$id]); $old=$s->fetch(PDO::FETCH_ASSOC); if (!$old) throw new RuntimeException('El documento anterior ya no existe en el expediente.'); }
+      if($tipo==='OFICIO_AUTORIZACION'&&$estado==='RECHAZADO'){$pdo->prepare("UPDATE traspaso SET estado='PENDIENTE_VALIDACION',id_usuario_autoriza=NULL,fecha_autorizacion=NULL,id_usuario_rechaza=NULL,fecha_rechazo=NULL,motivo_rechazo=NULL WHERE id_traspaso=?")->execute([$id]);self::eventoEn($pdo,$id,$usuarioId,'OFICIO_REEMPLAZADO',$estado,'PENDIENTE_VALIDACION','La corrección del oficio requiere una nueva validación documental.');$estado='PENDIENTE_VALIDACION';}
       $s=$pdo->prepare('SELECT COALESCE(MAX(version),0)+1 FROM traspaso_documento WHERE id_traspaso=? AND tipo_documento=?');$s->execute([$id,$tipo]);$version=(int)$s->fetchColumn();
       $s=$pdo->prepare('INSERT INTO traspaso_documento (id_traspaso,id_bien,tipo_documento,ruta_interna,nombre_original,mime_type,tamano_bytes,sha256,version,id_documento_anterior,id_usuario_carga) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
       $s->execute([$id,$bienId,$tipo,$ruta,$nombre,$mime,$bytes,$hash,$version,$anterior,$usuarioId]);$doc=(int)$pdo->lastInsertId();
-      self::eventoEn($pdo,$id,$usuarioId,'CARGA_DOCUMENTO',$estado,$estado,null,['documento'=>$doc,'tipo'=>$tipo,'version'=>$version,'sha256'=>$hash]+($metadata??[]));if($transaccionPropia)$pdo->commit();return $doc;
+      $before = $anterior !== null ? ['documento_anterior'=>$anterior,'nombre_original_anterior'=>$old['nombre_original'] ?? null,'version_anterior'=>isset($old['version']) ? (int)$old['version'] : null] : null;
+      $after = ['documento_nuevo'=>$doc,'nombre_original'=>$nombre,'tipo_documento'=>$tipo,'version'=>$version,'id_traspaso'=>$id,'id_bien'=>$bienId,'documento_anterior'=>$anterior];
+      self::eventoEn($pdo,$id,$usuarioId,'CARGA_DOCUMENTO',$estado,$estado,null,['documento'=>$doc,'tipo'=>$tipo,'version'=>$version,'sha256'=>$hash]+($metadata??[]));self::audit($pdo,$anterior!==null?'REPLACE_DOCUMENT':'UPLOAD_DOCUMENT','traspaso_documento',$doc,$usuarioId,'traspaso-'.$id.'-doc-'.$doc,$before,$after,($anterior!==null?'Se reemplazó':'Se cargó').' el documento '.$tipo.' "'.$nombre.'".');if($transaccionPropia)$pdo->commit();return $doc;
     }catch(Throwable $e){if($transaccionPropia&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -482,16 +577,19 @@ class TraspasoModel extends Model
       $s=$pdo->prepare('SELECT estado,id_usuario_creador FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$transfer=$s->fetch(PDO::FETCH_ASSOC);$estado=$transfer['estado']??null;if($estado!=='VALIDADO')throw new RuntimeException('La evidencia documental solo se carga en expedientes validados.');self::assertOwner($transfer,$usuarioId);
       $s=$pdo->prepare('SELECT id_traspaso_documento,id_bien,tipo_documento FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE');$s->execute([$documentoOrigen,$id]);$origen=$s->fetch(PDO::FETCH_ASSOC);
       if(!$origen||empty($origen['id_bien'])||!in_array($origen['tipo_documento'],['TARJETA_RESGUARDO','RESGUARDO_EQUIPO','BAJA_RESGUARDANTE'],true))throw new RuntimeException('El documento seleccionado no requiere evidencia documental.');
-      if(self::documentoVigente($pdo,$id,(int)$origen['id_bien'],(string)$origen['tipo_documento'])!==$documentoOrigen)throw new RuntimeException('El documento seleccionado ya tiene una versión posterior. Actualiza el expediente antes de cargar la evidencia.');
+       $esUltimaVersion=self::ultimaVersionDocumento($pdo,$id,(int)$origen['id_bien'],(string)$origen['tipo_documento'])===$documentoOrigen;$evidenciaActual=self::evidenciaVigente($pdo,$id,$documentoOrigen);$evidenciaRechazada=self::evidenciaVigenteRechazada($pdo,$id,$documentoOrigen);if($evidenciaActual&&!$evidenciaRechazada)throw new RuntimeException('La evidencia vigente está pendiente o ya fue validada. No se puede cargar otra evidencia ordinaria.');if(!$esUltimaVersion||(!$evidenciaRechazada&&self::documentoVigente($pdo,$id,(int)$origen['id_bien'],(string)$origen['tipo_documento'])!==$documentoOrigen))throw new RuntimeException('El documento seleccionado ya tiene una versión posterior. Actualiza el expediente antes de cargar la evidencia.');
+      $evidenciaAnterior = $evidenciaRechazada ? self::evidenciaVigente($pdo,$id,$documentoOrigen) : null;
+      $evidenciaAnteriorDatos = null;
+      if ($evidenciaAnterior) { $s=$pdo->prepare('SELECT nombre_original,version FROM traspaso_documento WHERE id_traspaso_documento=? FOR UPDATE'); $s->execute([$evidenciaAnterior]); $evidenciaAnteriorDatos=$s->fetch(PDO::FETCH_ASSOC) ?: null; }
       $s=$pdo->prepare('SELECT COALESCE(MAX(version),0)+1 FROM traspaso_documento WHERE id_traspaso=? AND tipo_documento=?');$s->execute([$id,$origen['tipo_documento']]);$version=(int)$s->fetchColumn();
       $s=$pdo->prepare('INSERT INTO traspaso_documento (id_traspaso,id_bien,tipo_documento,ruta_interna,nombre_original,mime_type,tamano_bytes,sha256,version,id_documento_anterior,id_usuario_carga) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
       $s->execute([$id,$origen['id_bien'],$origen['tipo_documento'],$ruta,$nombre,$mime,$bytes,$hash,$version,$documentoOrigen,$usuarioId]);$doc=(int)$pdo->lastInsertId();
-      self::eventoEn($pdo,$id,$usuarioId,'CARGA_DOCUMENTO_FIRMADO',$estado,$estado,null,['documento'=>$doc,'documento_origen'=>$documentoOrigen,'bien'=>(int)$origen['id_bien'],'tipo'=>$origen['tipo_documento'],'version'=>$version,'sha256'=>$hash]);
+      self::eventoEn($pdo,$id,$usuarioId,'CARGA_DOCUMENTO_FIRMADO',$estado,$estado,null,['documento'=>$doc,'documento_origen'=>$documentoOrigen,'bien'=>(int)$origen['id_bien'],'tipo'=>$origen['tipo_documento'],'version'=>$version,'sha256'=>$hash]);self::audit($pdo,$evidenciaAnterior?'REPLACE_EVIDENCE':'UPLOAD_EVIDENCE','traspaso_documento',$doc,$usuarioId,'traspaso-'.$id.'-evidencia-'.$doc,$evidenciaAnterior?['documento_anterior'=>$evidenciaAnterior,'nombre_original_anterior'=>$evidenciaAnteriorDatos['nombre_original']??null,'version_anterior'=>isset($evidenciaAnteriorDatos['version'])?(int)$evidenciaAnteriorDatos['version']:null]:null,['documento_nuevo'=>$doc,'documento_origen'=>$documentoOrigen,'nombre_original'=>$nombre,'tipo_documento'=>$origen['tipo_documento'],'version'=>$version,'id_traspaso'=>$id,'id_bien'=>(int)$origen['id_bien']],($evidenciaAnterior?'Se reemplazó':'Se cargó').' la evidencia firmada "'.$nombre.'".');
       $pdo->commit();return $doc;
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
-  public static function generarDocumento(int $id,string $tipo,string $ruta,string $nombre,string $hash,int $bytes,int $usuarioId,?int $bienId=null,?int $documentoAnterior=null,array $formatoMetadata=[],?PDO $pdo=null):int
+  public static function generarDocumento(int $id,string $tipo,string $ruta,string $nombre,string $hash,int $bytes,int $usuarioId,?int $bienId=null,?int $documentoAnterior=null,array $formatoMetadata=[],?PDO $pdo=null,?string $operationId=null):int
   {
     if(!in_array($tipo,['TARJETA_RESGUARDO','RESGUARDO_EQUIPO','BAJA_RESGUARDANTE'],true)||!$bienId)throw new InvalidArgumentException('Tipo de documento o bien no válido.');
     $transaccionPropia=$pdo===null;$pdo??=parent::connect(true);if($transaccionPropia){if($pdo->inTransaction())$pdo->commit();$pdo->beginTransaction();}elseif(!$pdo->inTransaction())throw new RuntimeException('La generación coordinada del documento requiere una transacción activa.');
@@ -502,7 +600,7 @@ class TraspasoModel extends Model
       if($documentoAnterior){$s=$pdo->prepare('SELECT id_bien,tipo_documento FROM traspaso_documento WHERE id_traspaso_documento=? AND id_traspaso=? FOR UPDATE');$s->execute([$documentoAnterior,$id]);$prior=$s->fetch(PDO::FETCH_ASSOC);if(!$prior||(int)$prior['id_bien']!==$bienId||$prior['tipo_documento']!==$tipo)throw new RuntimeException('La versión anterior no corresponde al bien y tipo de documento.');}
       $s=$pdo->prepare('SELECT COALESCE(MAX(version),0)+1 FROM traspaso_documento WHERE id_traspaso=? AND tipo_documento=?');$s->execute([$id,$tipo]);$version=(int)$s->fetchColumn();
       $s=$pdo->prepare('INSERT INTO traspaso_documento (id_traspaso,id_bien,tipo_documento,ruta_interna,nombre_original,mime_type,tamano_bytes,sha256,version,id_documento_anterior,id_usuario_carga) VALUES (?,?,?,?,?,?,?,?,?,?,?)');$s->execute([$id,$bienId,$tipo,$ruta,$nombre,'application/pdf',$bytes,$hash,$version,$documentoAnterior,$usuarioId]);$doc=(int)$pdo->lastInsertId();
-      self::eventoEn($pdo,$id,$usuarioId,'GENERACION_DOCUMENTO',$estado,$estado,null,['documento'=>$doc,'bien'=>$bienId,'tipo'=>$tipo,'version'=>$version]+$formatoMetadata);if($transaccionPropia)$pdo->commit();return $doc;
+      self::eventoEn($pdo,$id,$usuarioId,'GENERACION_DOCUMENTO',$estado,$estado,null,['documento'=>$doc,'bien'=>$bienId,'tipo'=>$tipo,'version'=>$version]+$formatoMetadata);self::audit($pdo,'GENERATE_DOCUMENT_VERSION','traspaso_documento',$doc,$usuarioId,$operationId ?: 'traspaso-'.$id.'-doc-'.$doc,null,['documento_nuevo'=>$doc,'nombre_original'=>$nombre,'tipo_documento'=>$tipo,'version'=>$version,'id_traspaso'=>$id,'id_bien'=>$bienId,'documento_anterior'=>$documentoAnterior],'Se generó automáticamente la versión '.$version.' del documento '.$tipo.'.');if($transaccionPropia)$pdo->commit();return $doc;
     }catch(Throwable $e){if($transaccionPropia&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -538,11 +636,20 @@ class TraspasoModel extends Model
     $s=$pdo->prepare("SELECT d.id_traspaso_documento FROM traspaso_documento d WHERE d.id_traspaso=? AND d.id_bien=? AND d.tipo_documento=? AND d.id_traspaso_documento>=? AND NOT EXISTS (SELECT 1 FROM traspaso_evento e WHERE e.id_traspaso=d.id_traspaso AND e.tipo_evento='CARGA_DOCUMENTO_FIRMADO' AND JSON_UNQUOTE(JSON_EXTRACT(e.metadatos,'$.documento'))=CAST(d.id_traspaso_documento AS CHAR)) ORDER BY d.id_traspaso_documento DESC LIMIT 1");$s->execute([$id,$bienId,$tipo,$from]);$value=$s->fetchColumn();return $value===false?null:(int)$value;
   }
 
+  private static function documentoVigenteEditable(PDO $pdo,int $id,int $bienId,string $tipo,int $from=1):?int
+  { $s=$pdo->prepare("SELECT d.id_traspaso_documento FROM traspaso_documento d WHERE d.id_traspaso=? AND d.id_bien=? AND d.tipo_documento=? AND d.id_traspaso_documento>=? AND NOT EXISTS (SELECT 1 FROM traspaso_evento e WHERE e.id_traspaso=d.id_traspaso AND e.tipo_evento='CARGA_DOCUMENTO_FIRMADO' AND JSON_UNQUOTE(JSON_EXTRACT(e.metadatos,'$.documento'))=CAST(d.id_traspaso_documento AS CHAR)) ORDER BY d.id_traspaso_documento DESC");$s->execute([$id,$bienId,$tipo,$from]);foreach($s->fetchAll(PDO::FETCH_COLUMN) as $documento){if(!self::evidenciaVigenteValidada($pdo,$id,(int)$documento))return (int)$documento;}return null; }
+
+  private static function ultimaVersionDocumento(PDO $pdo,int $id,int $bienId,string $tipo):?int
+  { $s=$pdo->prepare("SELECT d.id_traspaso_documento FROM traspaso_documento d WHERE d.id_traspaso=? AND d.id_bien=? AND d.tipo_documento=? AND NOT EXISTS (SELECT 1 FROM traspaso_evento e WHERE e.id_traspaso=d.id_traspaso AND e.tipo_evento='CARGA_DOCUMENTO_FIRMADO' AND JSON_UNQUOTE(JSON_EXTRACT(e.metadatos,'$.documento'))=CAST(d.id_traspaso_documento AS CHAR)) ORDER BY d.id_traspaso_documento DESC LIMIT 1");$s->execute([$id,$bienId,$tipo]);$value=$s->fetchColumn();return $value===false?null:(int)$value; }
+
   private static function tieneEvidencia(PDO $pdo,int $id,int $documento):bool
   { $s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='CARGA_DOCUMENTO_FIRMADO' AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_origen'))=CAST(? AS CHAR)");$s->execute([$id,$documento]);return (int)$s->fetchColumn()>0; }
 
   private static function evidenciaVigente(PDO $pdo,int $id,int $documento):?int
   { $s=$pdo->prepare("SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento')) AS UNSIGNED) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='CARGA_DOCUMENTO_FIRMADO' AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_origen'))=CAST(? AS CHAR) ORDER BY id_traspaso_evento DESC LIMIT 1");$s->execute([$id,$documento]);$value=$s->fetchColumn();return $value===false||!(int)$value?null:(int)$value; }
+
+  private static function evidenciaVigenteRechazada(PDO $pdo,int $id,int $documento):bool
+  { $evidencia=self::evidenciaVigente($pdo,$id,$documento);if(!$evidencia)return false;$s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='RECHAZO_EVIDENCIA' AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_origen'))=CAST(? AS CHAR) AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_evidencia'))=CAST(? AS CHAR)");$s->execute([$id,$documento,$evidencia]);return (int)$s->fetchColumn()>0; }
 
   private static function evidenciaTieneDecision(PDO $pdo,int $id,int $documentoOrigen,int $evidenciaId):bool
   { $s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento IN ('VALIDACION_EVIDENCIA','RECHAZO_EVIDENCIA') AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_origen'))=CAST(? AS CHAR) AND JSON_UNQUOTE(JSON_EXTRACT(metadatos,'$.documento_evidencia'))=CAST(? AS CHAR)");$s->execute([$id,$documentoOrigen,$evidenciaId]);return (int)$s->fetchColumn()>0; }
@@ -553,14 +660,20 @@ class TraspasoModel extends Model
   public static function completarDocumentado(int $id,int $usuarioId):void
   {
     $pdo=parent::connect(true);if($pdo->inTransaction())$pdo->commit();$pdo->beginTransaction();
-    try{$s=$pdo->prepare('SELECT * FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$t=$s->fetch(PDO::FETCH_ASSOC);if(!$t||$t['estado']!=='VALIDADO')throw new RuntimeException('El expediente no está validado o ya fue completado.');if($t['tipo']==='ENTRE_UNIDADES'){if(empty($t['fecha_autorizacion']))throw new RuntimeException('El oficio externo aún no está validado.');$s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_documento WHERE id_traspaso=? AND tipo_documento='OFICIO_AUTORIZACION'");$s->execute([$id]);if(!(int)$s->fetchColumn())throw new RuntimeException('Falta el oficio externo de autorización.');}if(!self::documentosObligatoriosFirmados($pdo,$id))throw new RuntimeException('Faltan evidencias documentales firmadas y validadas para los documentos obligatorios.');
-      self::aplicarCambiosPatrimoniales($pdo,$id,$t,$usuarioId);
-      $pdo->prepare("UPDATE traspaso SET estado='COMPLETADO',fecha_completado=NOW() WHERE id_traspaso=? AND estado='VALIDADO'")->execute([$id]);
-      self::eventoEn($pdo,$id,$usuarioId,'EJECUCION','VALIDADO','COMPLETADO',null);$pdo->commit();
+    try{self::completarEnTransaccion($pdo,$id,$usuarioId);$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
-  private static function aplicarCambiosPatrimoniales(PDO $pdo,int $id,array $t,int $usuarioId):void
+  /** Ejecuta la finalización dentro de una transacción ya iniciada por el llamador. */
+  private static function completarEnTransaccion(PDO $pdo,int $id,int $usuarioId):void
+  {
+    $s=$pdo->prepare('SELECT * FROM traspaso WHERE id_traspaso=? FOR UPDATE');$s->execute([$id]);$t=$s->fetch(PDO::FETCH_ASSOC);if(!$t||$t['estado']!=='VALIDADO')throw new RuntimeException('El expediente no está validado o ya fue completado.');$operationId='traspaso-'.$id.'-complete';if($t['tipo']==='ENTRE_UNIDADES'){if(empty($t['fecha_autorizacion']))throw new RuntimeException('El oficio externo aún no está validado.');$s=$pdo->prepare("SELECT COUNT(*) FROM traspaso_documento WHERE id_traspaso=? AND tipo_documento='OFICIO_AUTORIZACION'");$s->execute([$id]);if(!(int)$s->fetchColumn())throw new RuntimeException('Falta el oficio externo de autorización.');}if(!self::documentosObligatoriosFirmados($pdo,$id))throw new RuntimeException('Faltan evidencias documentales firmadas y validadas para los documentos obligatorios.');
+    self::aplicarCambiosPatrimoniales($pdo,$id,$t,$usuarioId,$operationId);
+    $updated=$pdo->prepare("UPDATE traspaso SET estado='COMPLETADO',fecha_completado=NOW() WHERE id_traspaso=? AND estado='VALIDADO'");$updated->execute([$id]);if($updated->rowCount()!==1)throw new RuntimeException('El expediente cambió mientras se intentaba completar.');
+    self::eventoEn($pdo,$id,$usuarioId,'EJECUCION','VALIDADO','COMPLETADO',null);self::audit($pdo,'COMPLETE','traspaso',$id,$usuarioId,$operationId,['estado'=>'VALIDADO'],['estado'=>'COMPLETADO']);
+  }
+
+  private static function aplicarCambiosPatrimoniales(PDO $pdo,int $id,array $t,int $usuarioId,string $operationId):void
   {
     $rid=(int)$t['id_resguardante_destino'];$s=$pdo->prepare('SELECT id_resguardante,id_unidad,activo FROM resguardante WHERE id_resguardante=? FOR UPDATE');$s->execute([$rid]);$receiver=$s->fetch(PDO::FETCH_ASSOC);if(!$receiver||(int)$receiver['activo']!==1||(int)$receiver['id_unidad']!==(int)$t['id_unidad_destino'])throw new RuntimeException('El nuevo resguardante ya no es válido para la unidad destino.');
     $unitCheck=$pdo->prepare('SELECT id_unidad,activo FROM unidad_administrativa WHERE id_unidad=? FOR UPDATE');$unitCheck->execute([$t['id_unidad_origen']]);$sourceUnit=$unitCheck->fetch(PDO::FETCH_ASSOC);if(!$sourceUnit||(int)$sourceUnit['activo']!==1)throw new RuntimeException('La unidad de origen está inactiva o ya no existe.');
@@ -572,8 +685,11 @@ class TraspasoModel extends Model
       $location=$item['ubicacion_sin_cambio']?($item['id_ubicacion']??null):$item['id_ubicacion_destino'];if(!$item['ubicacion_sin_cambio']&&!empty($location)){$locationCheck=$pdo->prepare('SELECT id_ubicacion FROM ubicacion WHERE id_ubicacion=? FOR UPDATE');$locationCheck->execute([$location]);if(!$locationCheck->fetchColumn())throw new RuntimeException('La ubicación destino ya no existe.');}
       $bajaDocumento=self::documentoVigente($pdo,$id,(int)$item['id_bien'],'BAJA_RESGUARDANTE',self::documentoMinimoVigente($pdo,$id));if(!$bajaDocumento)throw new RuntimeException('No existe una baja de resguardante vigente para completar el traspaso.');
       ResguardoModel::registrarBajaPorTraspasoEn($pdo,(int)$item['id_bien'],(int)$current['id_resguardo'],$id,$bajaDocumento,$usuarioId,date('Y-m-d'),trim((string)$t['motivo'])?:'Traspaso de bienes',trim((string)$t['observaciones'])?:null);
-      $old=ResguardoModel::contextoBien((int)$item['id_bien']);$pdo->prepare('UPDATE bien SET id_unidad=?,id_ubicacion=? WHERE id_bien=?')->execute([(int)$t['id_unidad_destino'],$location,$item['id_bien']]);
-      $change=ResguardoModel::cambiarCustodia((int)$item['id_bien'],$rid,['fecha_asignacion'=>date('Y-m-d')],'Traspaso '.$t['folio'],trim((string)$t['motivo'])?:'Traspaso de bienes',trim((string)$t['observaciones'])?:null,['id'=>$usuarioId],$pdo,$old);
+      $old=ResguardoModel::contextoBien((int)$item['id_bien']);$ubicacionAnterior=$item['id_ubicacion']===null?null:(int)$item['id_ubicacion'];$pdo->prepare('UPDATE bien SET id_unidad=?,id_ubicacion=? WHERE id_bien=?')->execute([(int)$t['id_unidad_destino'],$location,$item['id_bien']]);
+      if ($ubicacionAnterior !== ($location === null ? null : (int)$location)) {
+        self::audit($pdo,'CHANGE_ASSET_LOCATION','bien',(int)$item['id_bien'],$usuarioId,$operationId,['id_ubicacion'=>$ubicacionAnterior],['id_ubicacion'=>$location === null ? null : (int)$location,'id_traspaso'=>$id,'folio'=>$t['folio']],'Se aplicó la ubicación física destino del traspaso.');
+      }
+      $change=ResguardoModel::cambiarCustodia((int)$item['id_bien'],$rid,['fecha_asignacion'=>date('Y-m-d')],'Traspaso '.$t['folio'],trim((string)$t['motivo'])?:'Traspaso de bienes',trim((string)$t['observaciones'])?:null,['id'=>$usuarioId],$pdo,$old,$operationId);
       $pdo->prepare('UPDATE traspaso_bien SET id_resguardo_destino=?,id_movimiento=? WHERE id_traspaso_bien=?')->execute([$change['resguardo_nuevo'],$change['id_movimiento'],$item['id_traspaso_bien']]);
     }
   }
@@ -594,7 +710,7 @@ class TraspasoModel extends Model
       $s=$pdo->prepare($sql);$s->execute([$type,$original['id_unidad_destino'],$original['id_unidad_origen'],$lines[0]['id_resguardante_origen'],$usuarioId,$id,$usuarioId,trim($motivo),'Reversión compensatoria de '.$original['folio']]);$newId=(int)$pdo->lastInsertId();$folio=sprintf('TR-%06d',$newId);$pdo->prepare('UPDATE traspaso SET folio=? WHERE id_traspaso=?')->execute([$folio,$newId]);
       $s=$pdo->prepare('INSERT INTO traspaso_bien (id_traspaso,id_bien,id_resguardante_origen,id_resguardo_origen,id_ubicacion_destino,ubicacion_sin_cambio,origen_snapshot) VALUES (?,?,?,?,?,?,?)');
       foreach($lines as $line){$originalSnapshot=json_decode((string)$line['origen_snapshot'],true)?:[];$restoreLocation=$originalSnapshot['ubicacion_id']??null;$noChange=(int)($restoreLocation??0)===(int)($line['id_ubicacion']??0);$snap=['reversion_de'=>$original['folio'],'resguardo_origen'=>(int)$line['vigente_id'],'resguardante_actual'=>(int)$line['vigente_resguardante'],'unidad'=>['id'=>(int)$line['id_unidad']],'reversion_ubicacion'=>$restoreLocation];$s->execute([$newId,$line['id_bien'],$line['vigente_resguardante'],$line['vigente_id'],$noChange?null:$restoreLocation,$noChange?1:0,json_encode($snap,JSON_THROW_ON_ERROR)]);}
-      self::eventoEn($pdo,$newId,$usuarioId,'CREACION_REVERSIÓN',null,'PENDIENTE_VALIDACION',$motivo,['traspaso_original'=>$id]);self::eventoEn($pdo,$id,$usuarioId,'REVERSIÓN_SOLICITADA','COMPLETADO','COMPLETADO',$motivo,['traspaso_compensatorio'=>$newId]);$pdo->commit();return $newId;
+      self::eventoEn($pdo,$newId,$usuarioId,'CREACION_REVERSIÓN',null,'PENDIENTE_VALIDACION',$motivo,['traspaso_original'=>$id]);self::eventoEn($pdo,$id,$usuarioId,'REVERSIÓN_SOLICITADA','COMPLETADO','COMPLETADO',$motivo,['traspaso_compensatorio'=>$newId]);self::audit($pdo,'CREATE_TRANSFER_REVERSAL','traspaso',$newId,$usuarioId,'traspaso-'.$newId.'-reversion',['id_traspaso_original'=>$id,'folio_original'=>$original['folio'],'estado_original'=>'COMPLETADO'],['id_traspaso_compensatorio'=>$newId,'folio'=>$folio,'estado'=>'PENDIENTE_VALIDACION'],'Se creó un traspaso compensatorio por reversión.');$pdo->commit();return $newId;
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
@@ -605,6 +721,16 @@ class TraspasoModel extends Model
 
   private static function assertOwner(array $transfer,int $usuarioId):void
   { if((int)($transfer['id_usuario_creador']??0)!==$usuarioId&&(string)(get_user('rol')?:'')!=='admin')throw new RuntimeException('Solo quien creó el expediente o un administrador puede modificarlo.'); }
+
+  /** Registra auditoría de negocio dentro de la transacción del expediente. */
+  private static function audit(PDO $pdo,string $accion,string $tabla,int $registro,int $usuarioId,string $operationId,?array $antes,?array $despues, string $observaciones=''):void
+  {
+    $evento=['accion'=>$accion,'modulo'=>'traspasos','tabla_seccion'=>$tabla,'id_registro'=>(string)$registro,'operation_id'=>$operationId,'valores_antes'=>$antes,'valores_despues'=>$despues];
+    if($observaciones!=='')$evento['observaciones']=$observaciones;
+    $actor=$pdo->prepare('SELECT username,nombre,apellido_paterno,apellido_materno FROM bee_users WHERE id=? LIMIT 1');$actor->execute([$usuarioId]);$row=$actor->fetch(PDO::FETCH_ASSOC);
+    if($row){$snapshot=trim(implode(' ',array_filter([(string)($row['nombre']??''),(string)($row['apellido_paterno']??''),(string)($row['apellido_materno']??'')])));if($snapshot==='')$snapshot=(string)($row['username']??'');$evento['_usuario_actor']=['id'=>$usuarioId,'snapshot'=>$snapshot];}
+    AuditLogger::record($evento,$pdo);
+  }
 
   private static function eventoEn(PDO $pdo,int $id,int $uid,string $tipo,?string $antes,?string $despues,?string $motivo=null,?array $meta=null):void
   { $s=$pdo->prepare('INSERT INTO traspaso_evento (id_traspaso,id_usuario,tipo_evento,estado_anterior,estado_nuevo,motivo,metadatos) VALUES (?,?,?,?,?,?,?)');$s->execute([$id,$uid?:null,$tipo,$antes,$despues,$motivo,$meta?json_encode($meta,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR):null]); }

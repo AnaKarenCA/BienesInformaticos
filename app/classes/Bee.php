@@ -146,6 +146,19 @@ class Bee
       BeeHookManager::runHook('after_set_globals');
       $this->init_custom();
       BeeHookManager::runHook('after_init_custom');
+
+      if (Auth::validate()) {
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+      }
+
+      // Una sesión autenticada sólo puede operar desde la pestaña que posee
+      // el token activo. Login queda exento para poder reclamar el control.
+      if ($this->current_controller !== 'login' && Auth::validate() && !BeeTabSession::isCurrentRequest()) {
+        BeeTabSession::reject();
+        return;
+      }
   
       /**
        * Se hace ejecución de todo nuestro framework
@@ -332,6 +345,11 @@ class Bee
         // Autenticamos al usuario en caso de existir los cookies
         // y de que sean válidos
         $user = BeeSession::authenticate();
+
+        if ($user !== false && class_exists('UserSessionManager') && UserSessionManager::available() && !UserSessionManager::validateCurrent($user)) {
+          UserSessionManager::revokeCurrent('central_session_validation_failed');
+          $user = false;
+        }
 
         // En caso de que validación sea negativa y exista una sesión en curso abierta
         // se destruye para prevenir cualquier error o ataque

@@ -43,7 +43,7 @@ class userModel extends Model {
       $params['activo'] = $status === 'activo' ? 1 : 0;
     }
     $sql = sprintf("SELECT u.*, CASE WHEN u.apellido_paterno <> '' THEN TRIM(LEFT(u.nombre, CHAR_LENGTH(u.nombre) - CHAR_LENGTH(CONCAT_WS(' ', NULLIF(u.apellido_paterno, ''), NULLIF(u.apellido_materno, ''))))) ELSE '' END AS nombre_pila, (SELECT r.nombre FROM bee_roles r WHERE r.slug = u.rol ORDER BY r.id LIMIT 1) AS rol_nombre FROM %s u%s ORDER BY u.id DESC", self::$t1, $where ? ' WHERE ' . implode(' AND ', $where) : '');
-    return PaginationHandler::paginate($sql, $params, 20, null, false, true, 7);
+    return PaginationHandler::paginate($sql, $params, RecordPagination::PER_PAGE, null, false, true, 7);
   }
 
   static function permission_matrix(): array

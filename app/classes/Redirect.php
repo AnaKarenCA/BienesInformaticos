@@ -70,7 +70,8 @@ class Redirect
         die();
       }
 
-      header('Location: ' . URL . DEFAULT_CONTROLLER);
+      $target = URL . DEFAULT_CONTROLLER;
+      header('Location: ' . $target);
       die();
     }
 
@@ -80,6 +81,7 @@ class Redirect
     }
 
     if (isset($_GET['redirect_to'])) {
+      $target = urldecode((string) $_GET['redirect_to']);
       header(sprintf('Location: %s', urldecode($_GET['redirect_to'])));
       die();
     }
@@ -88,4 +90,5 @@ class Redirect
       self::to($location);
     }
   }
+
 }

@@ -100,8 +100,10 @@ class Db
     $link  = self::connect();
     
     // Inicio de la transacción en caso de existir y estar abierta
+    $transaccionIniciadaAqui = false;
     if (($transaction === true || $start === true) && !$link->inTransaction()) {
       $link->beginTransaction();
+      $transaccionIniciadaAqui = true;
     }
 
     try {
@@ -117,8 +119,18 @@ class Db
       // SELECT | INSERT
       // SELECT * FROM usuarios;
       if(strpos($sql, 'SELECT') !== false) {
-        
-        return $query->rowCount() > 0 ? $query->fetchAll() : false; // no hay resultados
+        $rows = $query->rowCount() > 0 ? $query->fetchAll() : false;
+
+        // Una consulta de lectura puede haber iniciado la transacción implícita
+        // de este método. No la dejes abierta: de hacerlo, el INSERT posterior
+        // cree que participa en una transacción externa y queda sin confirmar al
+        // terminar la petición. Sólo cerramos la que inició esta invocación;
+        // nunca una transacción administrada por quien llamó al método.
+        if (($transaction === true || $commit === true) && $transaccionIniciadaAqui && $link->inTransaction()) {
+          $link->commit();
+        }
+
+        return $rows; // no hay resultados
   
       } elseif(strpos($sql, 'INSERT') !== false) {
   
@@ -128,7 +140,7 @@ class Db
       }
 
       // UPDATE | DELETE | ALTER TABLE | DROP TABLE | TRUNCATE | etc
-      if (($transaction === true || $commit === true) && $link->inTransaction()) {
+      if (($transaction === true || $commit === true) && $transaccionIniciadaAqui && $link->inTransaction()) {
         $link->commit();
       }
 
@@ -140,7 +152,7 @@ class Db
       }
 
       // Manejando errores en el query o la petición
-      if (($transaction === true || $rollback === true) && $link->inTransaction()) {
+      if (($transaction === true || $rollback === true) && $transaccionIniciadaAqui && $link->inTransaction()) {
         $link->rollBack();
       }
 
