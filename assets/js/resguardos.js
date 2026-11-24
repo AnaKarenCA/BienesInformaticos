@@ -13,7 +13,11 @@
     const initTooltips = (context = document) => {
       if (!window.bootstrap?.Tooltip) return;
       context.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
-        bootstrap.Tooltip.getOrCreateInstance(el, { trigger: 'hover focus' });
+        bootstrap.Tooltip.getOrCreateInstance(el, {
+          trigger: el.matches('[data-bi-context-help], .bi-identify-help, .transfer-help, .transfer-state-help') ? 'hover focus click' : 'hover focus',
+          container: 'body',
+          boundary: 'viewport'
+        });
       });
     };
 

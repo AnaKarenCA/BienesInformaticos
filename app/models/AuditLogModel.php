@@ -34,8 +34,19 @@ class AuditLogModel extends Model
     if ($module !== '' && preg_match('/^[A-Za-z0-9_.:-]{1,80}$/', $module)) { $where[] = 'a.modulo = :modulo'; $params['modulo'] = $module; }
     $result = strtoupper(trim((string)($filters['resultado'] ?? '')));
     if (in_array($result, ['SUCCESS','FAILED','DENIED'], true)) { $where[] = 'a.resultado = :resultado'; $params['resultado'] = $result; }
-    $advanced = ['usuario' => 'a.id_usuario', 'tabla' => 'a.tabla_seccion', 'registro' => 'a.id_registro'];
-    foreach ($advanced as $key => $column) {
+    $userFilter = trim((string)($filters['usuario'] ?? ''));
+    if ($userFilter !== '') {
+      if (preg_match('/^\d+$/', $userFilter)) {
+        // El ID debe ser exacto: 1 no puede coincidir con 11, 110 o 771.
+        $where[] = 'a.id_usuario = :f_usuario_id';
+        $params['f_usuario_id'] = (int) $userFilter;
+      } elseif (mb_strlen($userFilter, 'UTF-8') <= 120) {
+        // La instantánea conserva el nombre aunque la cuenta ya no exista.
+        $where[] = 'a.usuario_snapshot LIKE :f_usuario_nombre';
+        $params['f_usuario_nombre'] = '%' . $userFilter . '%';
+      }
+    }
+    foreach (['tabla' => 'a.tabla_seccion', 'registro' => 'a.id_registro'] as $key => $column) {
       $value = trim((string)($filters[$key] ?? ''));
       if ($value !== '' && preg_match('/^[A-Za-z0-9_.:-]{1,120}$/', $value)) { $where[] = $column . ' = :f_' . $key; $params['f_' . $key] = $value; }
     }
@@ -44,7 +55,10 @@ class AuditLogModel extends Model
       if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
         $param = 'fecha_' . $key;
         $where[] = 'a.occurred_at_utc ' . $operator . ' :' . $param;
-        $params[$param] = $key === 'desde' ? $value . ' 00:00:00' : date('Y-m-d H:i:s', strtotime($value . ' +1 day'));
+        $localZone = new DateTimeZone(date_default_timezone_get());
+        $localDate = new DateTimeImmutable($value . ' 00:00:00', $localZone);
+        if ($key === 'hasta') $localDate = $localDate->modify('+1 day');
+        $params[$param] = $localDate->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
       }
     }
     $predicate = $where ? ' WHERE ' . implode(' AND ', $where) : '';

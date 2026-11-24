@@ -195,7 +195,8 @@
     const parentId = unitForm.querySelector('[name="id_padre"]');
     const results = unitForm.querySelector('#unidadPadreResultados');
     const selection = unitForm.querySelector('[data-unit-parent-selection]');
-    const selectionLabel = unitForm.querySelector('[data-unit-parent-selection-label]');
+    const selectionCode = unitForm.querySelector('[data-unit-parent-selection-code]');
+    const selectionName = unitForm.querySelector('[data-unit-parent-selection-name]');
     const status = unitForm.querySelector('[data-unit-parent-status], #unidadPadreEstado');
     const error = unitForm.querySelector('[data-unit-form-error]');
     const submit = unitForm.querySelector('[type="submit"]');
@@ -209,10 +210,11 @@
       results.replaceChildren(); results.classList.add('d-none');
       parentInput.setAttribute('aria-expanded', 'false'); activeSuggestion = -1;
     };
-    const displayParent = (id = '', label = '') => {
+    const displayParent = (id = '', code = '', name = '') => {
       parentId.value = id;
       selection.hidden = !id;
-      selectionLabel.textContent = id ? `Unidad padre: ${label}` : '';
+      selectionCode.textContent = id ? code : '';
+      selectionName.textContent = id ? name : '';
       if (id) parentInput.value = '';
     };
     const invalidateParent = () => {
@@ -230,9 +232,7 @@
     };
     const chooseSuggestion = item => {
       const code = item.codigo_ua || 'Sin código oficial';
-      const type = item.tipo_nombre || item.tipo || 'Pendiente de asignar';
-      const parent = item.padre_nombre ? ` · Superior: ${(item.padre_codigo || 'Sin código oficial')} - ${item.padre_nombre}` : '';
-      displayParent(String(item.id_unidad), `${code} - ${item.nombre} · ${type}${parent}`);
+      displayParent(String(item.id_unidad), code, item.nombre);
       status.textContent = 'Unidad padre seleccionada.';
       closeSuggestions();
     };
@@ -372,7 +372,8 @@
         unitForm.dataset.editingId = '';
         unitForm.querySelector('[name="id_padre"]').value = '';
         unitForm.querySelector('[data-unit-parent-selection]').hidden = true;
-        unitForm.querySelector('[data-unit-parent-selection-label]').textContent = '';
+        unitForm.querySelector('[data-unit-parent-selection-code]').textContent = '';
+        unitForm.querySelector('[data-unit-parent-selection-name]').textContent = '';
         unitForm.querySelector('[data-unit-form-error]').textContent = '';
       }
       return;
@@ -380,7 +381,7 @@
     if (tipo === 'ubicacion') form.querySelector('[name="municipio"]')?.removeAttribute('readonly');
     form.action = `${baseAction}/${trigger.dataset.id}`;
     form.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach(field => {
-      const dataAttributeNames = {nombre: 'name', descripcion: 'description', codigo_ua: 'codigo-ua'};
+      const dataAttributeNames = {nombre: 'name', codigo_ua: 'codigo-ua'};
       const attribute = `data-${dataAttributeNames[field.name] || field.name.replaceAll('_', '-')}`;
       const value = field.name === 'id_padre' || field.name.startsWith('id_') && field.name !== 'id_unidad'
         ? (trigger.dataset.parent ?? trigger.getAttribute(attribute))
@@ -390,10 +391,12 @@
     if (tipo === 'unidad' && unitForm) {
       unitForm.dataset.editingId = trigger.dataset.id || '';
       const idPadre = trigger.dataset.parent || '';
-      const label = trigger.dataset.parentLabel || '';
+      const code = trigger.dataset.parentCode || 'Sin código oficial';
+      const name = trigger.dataset.parentName || '';
       unitForm.querySelector('[name="id_padre"]').value = idPadre;
       unitForm.querySelector('[data-unit-parent-selection]').hidden = !idPadre;
-      unitForm.querySelector('[data-unit-parent-selection-label]').textContent = idPadre ? `Unidad padre: ${label}` : '';
+      unitForm.querySelector('[data-unit-parent-selection-code]').textContent = idPadre ? code : '';
+      unitForm.querySelector('[data-unit-parent-selection-name]').textContent = idPadre ? name : '';
       unitForm.querySelector('#unidadPadreBusqueda').value = '';
       unitForm.querySelector('[data-unit-form-error]').textContent = '';
     }

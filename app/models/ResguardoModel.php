@@ -676,8 +676,8 @@ class ResguardoModel extends Model
     if (!$check->fetchColumn()) throw new Exception('No fue posible acreditar la baja con el resguardo y documento vigentes del traspaso.');
     // La relación no se duplica en baja_resguardo: se reconstruye por
     // baja_resguardo.id_resguardo -> traspaso_bien.id_resguardo_origen.
-    $insert = $pdo->prepare('INSERT INTO baja_resguardo (id_resguardo,id_bien,fecha_baja,motivo,observaciones) VALUES (?,?,?,?,?)');
-    $insert->execute([$resguardoId,$bienId,$fecha,$motivo ?: null,$observaciones ?: null]);
+    $insert = $pdo->prepare('INSERT INTO baja_resguardo (id_resguardo,id_bien,fecha_baja,observaciones) VALUES (?,?,?,?)');
+    $insert->execute([$resguardoId,$bienId,$fecha,$observaciones ?: $motivo ?: null]);
   }
 
   /** Registra la devolución/baja sólo cuando el usuario la confirma explícitamente. */
@@ -704,8 +704,8 @@ class ResguardoModel extends Model
       if (!$activos) throw new Exception('El bien no tiene una custodia vigente que pueda darse de baja.');
       if (count($activos) > 1) throw new Exception('El bien tiene más de un resguardo activo. La operación se canceló; revisa la inconsistencia antes de continuar.');
       $idResguardo = (int) $activos[0]['id_resguardo'];
-      $baja = $pdo->prepare('INSERT INTO baja_resguardo (id_resguardo, id_bien, fecha_baja, motivo, observaciones) VALUES (?, ?, ?, ?, ?)');
-      $baja->execute([$idResguardo, $bienId, $fecha, $motivo ?: null, $observaciones ?: null]);
+      $baja = $pdo->prepare('INSERT INTO baja_resguardo (id_resguardo, id_bien, fecha_baja, observaciones) VALUES (?, ?, ?, ?)');
+      $baja->execute([$idResguardo, $bienId, $fecha, $observaciones ?: $motivo ?: null]);
       self::cambiarCustodia($bienId, null, [], 'Devolución de resguardo', $motivo, $observaciones, $usuario, $pdo);
       // Conserva la fecha seleccionada en el formulario como fecha de devolución.
       $actualizarFecha = $pdo->prepare('UPDATE resguardo SET fecha_devolucion = ? WHERE id_resguardo = ? AND activo = 0');

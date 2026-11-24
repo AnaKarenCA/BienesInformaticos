@@ -2,6 +2,19 @@
   const detail = document.querySelector('.transfer-detail');
   const tabs = [...document.querySelectorAll('[data-transfer-tab]')];
   const panes = [...document.querySelectorAll('[data-transfer-pane]')];
+  const officePreviews = [...document.querySelectorAll('[data-office-preview]')];
+  officePreviews.forEach(preview => {
+    const layout = preview.closest('.transfer-office-layout');
+    const documentColumn = layout?.querySelector('.transfer-office-document');
+    if (layout && documentColumn) layout.insertBefore(preview, documentColumn);
+  });
+  const loadOfficePreview = preview => {
+    if (!preview) return;
+    const frame = preview.querySelector('iframe');
+    if (!frame) return;
+    preview.hidden = false;
+    if (!frame.getAttribute('src')) frame.src = preview.dataset.officePreviewUrl || '';
+  };
   const tabForAnchor = anchor => {
     if (anchor === 'autorizacion-externa') return 'oficio';
     if (anchor === 'documentos-expediente' || anchor.startsWith('documento-')) return 'documentos';
@@ -22,6 +35,7 @@
       pane.classList.toggle('is-active', active);
       pane.hidden = !active;
     });
+    if (tab.dataset.transferTab === 'oficio') officePreviews.forEach(loadOfficePreview);
     const orientationAction = document.querySelector('[data-transfer-orientation-action]');
     if (orientationAction) {
       const isCurrentDestination = orientationAction.dataset.transferTabTarget === tab.dataset.transferTab;

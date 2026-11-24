@@ -91,4 +91,38 @@ class UserSessionManager
     Model::query('UPDATE ' . self::TABLE . ' SET revoked_at = UTC_TIMESTAMP(6), revoke_reason = :reason WHERE user_id = :user_id AND token_hash = :token_hash AND revoked_at IS NULL', ['reason' => $reason, 'user_id' => $userId, 'token_hash' => hash('sha256', $token)]);
     return true;
   }
+
+  /** Revoca las sesiones persistentes distintas de la sesión actual. */
+  public static function revokeOtherSessions(int $userId, string $reason = 'security_change'): int
+  {
+    if ($userId < 1 || !self::available()) return 0;
+
+    $currentToken = (string) get_cookie(BEE_COOKIE_TOKEN);
+    $sql = 'UPDATE ' . self::TABLE . ' SET revoked_at = UTC_TIMESTAMP(6), revoke_reason = :reason WHERE user_id = :user_id AND revoked_at IS NULL';
+    $params = ['reason' => $reason, 'user_id' => $userId];
+    if ($currentToken !== '') {
+      $sql .= ' AND token_hash <> :current_token_hash';
+      $params['current_token_hash'] = hash('sha256', $currentToken);
+    }
+
+    $pdo = Db::connect(true);
+    $statement = $pdo->prepare($sql);
+    $statement->execute($params);
+    return $statement->rowCount();
+  }
+
+  /** Actualiza el vínculo de la sesión central con el nuevo session_id de PHP. */
+  public static function rebindCurrentSession(int $userId): bool
+  {
+    if ($userId < 1 || !self::available()) return false;
+    $token = (string) get_cookie(BEE_COOKIE_TOKEN);
+    if ($token === '') return false;
+
+    $rows = Model::query('UPDATE ' . self::TABLE . ' SET session_id_hash = :session_hash, last_access_at = UTC_TIMESTAMP(6) WHERE user_id = :user_id AND token_hash = :token_hash AND revoked_at IS NULL', [
+      'session_hash' => hash('sha256', session_id()),
+      'user_id' => $userId,
+      'token_hash' => hash('sha256', $token),
+    ]);
+    return $rows !== false;
+  }
 }

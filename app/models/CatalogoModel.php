@@ -23,9 +23,9 @@ class CatalogoModel extends Model
   }
 
   private const TIPOS = [
-    'generico' => ['tabla' => 'activo_generico', 'id' => 'id_activo_generico', 'campos' => ['nombre', 'descripcion']],
-    'grupo' => ['tabla' => 'grupo_activo', 'id' => 'id_grupo_activo', 'campos' => ['id_activo_generico', 'nombre', 'descripcion']],
-    'especifico' => ['tabla' => 'activo_especifico', 'id' => 'id_activo_especifico', 'campos' => ['id_grupo_activo', 'nombre', 'descripcion']],
+    'generico' => ['tabla' => 'activo_generico', 'id' => 'id_activo_generico', 'campos' => ['nombre']],
+    'grupo' => ['tabla' => 'grupo_activo', 'id' => 'id_grupo_activo', 'campos' => ['id_activo_generico', 'nombre']],
+    'especifico' => ['tabla' => 'activo_especifico', 'id' => 'id_activo_especifico', 'campos' => ['id_grupo_activo', 'nombre']],
     'marca' => ['tabla' => 'marca', 'id' => 'id_marca', 'campos' => ['nombre']],
     'modelo' => ['tabla' => 'modelo', 'id' => 'id_modelo', 'campos' => ['id_marca', 'nombre']],
     'color' => ['tabla' => 'color', 'id' => 'id_color', 'campos' => ['nombre']],
@@ -235,14 +235,10 @@ class CatalogoModel extends Model
     return true;
   }
 
-  /** Valida una transición municipal sin desactivar localidades en cascada. */
+  /** Valida que el municipio exista; su cambio de estado se aplica en cascada. */
   public static function validarEstadoMunicipio(string $municipio, bool $activar): bool
   {
-    if ($activar) return true;
-    $filas = parent::query('SELECT COUNT(*) AS activos FROM ubicacion WHERE municipio = :municipio AND activo = 1', ['municipio' => $municipio]);
-    $activos = (int) ($filas[0]['activos'] ?? 0);
-    if ($activos > 0) throw new Exception("No puedes desactivar este municipio porque tiene {$activos} localidades activas asociadas. Desactiva primero sus localidades.");
-    return true;
+    return (bool) parent::query('SELECT id_ubicacion FROM ubicacion WHERE municipio = :municipio LIMIT 1', ['municipio' => $municipio]);
   }
 
   public static function cambiarEstadoMunicipio(string $municipio): bool
@@ -257,13 +253,13 @@ class CatalogoModel extends Model
       if (!$fila) throw new Exception('El municipio solicitado no existe.');
       $nuevoEstado = (int) !((int) $fila['municipio_activo']);
       if ($nuevoEstado === 0) {
-        $activas = $pdo->prepare('SELECT COUNT(*) FROM ubicacion WHERE municipio = :municipio AND activo = 1');
-        $activas->execute(['municipio' => $municipio]);
-        $totalActivas = (int) $activas->fetchColumn();
-        if ($totalActivas > 0) throw new Exception("No puedes desactivar este municipio porque tiene {$totalActivas} localidades activas asociadas. Desactiva primero sus localidades.");
+        $actualizar = $pdo->prepare('UPDATE ubicacion SET municipio_activo = 0, activo = 0 WHERE municipio = :municipio');
+        $actualizar->execute(['municipio' => $municipio]);
+      } else {
+        // La reactivación del municipio no reactiva localidades desactivadas individualmente.
+        $actualizar = $pdo->prepare('UPDATE ubicacion SET municipio_activo = 1 WHERE municipio = :municipio');
+        $actualizar->execute(['municipio' => $municipio]);
       }
-      $actualizar = $pdo->prepare('UPDATE ubicacion SET municipio_activo = :estado WHERE municipio = :municipio');
-      $actualizar->execute(['estado' => $nuevoEstado, 'municipio' => $municipio]);
       if ($pdo->inTransaction()) $pdo->commit();
       return true;
     } catch (Throwable $e) {
@@ -513,7 +509,7 @@ class CatalogoModel extends Model
   }
   public static function ubicaciones(?int $incluirId = null): array
   {
-    $sql = 'SELECT MIN(id_ubicacion) AS id_ubicacion, municipio, localidad FROM ubicacion WHERE activo = 1 GROUP BY municipio, localidad';
+    $sql = 'SELECT MIN(id_ubicacion) AS id_ubicacion, municipio, localidad FROM ubicacion WHERE activo = 1 AND municipio_activo = 1 GROUP BY municipio, localidad';
     $params = [];
     if ($incluirId) {
       $sql = 'SELECT ubicaciones.id_ubicacion, ubicaciones.municipio, ubicaciones.localidad FROM (' . $sql . ' UNION SELECT id_ubicacion, municipio, localidad FROM ubicacion WHERE id_ubicacion = :id) ubicaciones';
@@ -523,7 +519,7 @@ class CatalogoModel extends Model
   }
   public static function municipios(?int $incluirUbicacionId = null): array
   {
-    $sql = 'SELECT DISTINCT municipio FROM ubicacion WHERE activo = 1'; $params = [];
+    $sql = 'SELECT DISTINCT municipio FROM ubicacion WHERE activo = 1 AND municipio_activo = 1'; $params = [];
     if ($incluirUbicacionId) {
       $sql = 'SELECT DISTINCT municipio FROM ubicacion WHERE activo = 1 UNION SELECT municipio FROM ubicacion WHERE id_ubicacion = :id';
       $params['id'] = $incluirUbicacionId;
@@ -661,10 +657,21 @@ class CatalogoModel extends Model
     foreach ($candidatos as $unidad) {
       $id = (int) $unidad['id_unidad'];
       if ($unidadEditada && ($id === $unidadEditada || self::unidadEsDescendiente($id, $unidadEditada))) continue;
-      if (!str_contains(self::normalizarBusquedaUnidad((string) ($unidad['codigo_ua'] ?? '')), $normalizado)
-        && !str_contains(self::normalizarBusquedaUnidad((string) $unidad['nombre']), $normalizado)) continue;
+      $codigo = self::normalizarBusquedaUnidad((string) ($unidad['codigo_ua'] ?? ''));
+      $nombre = self::normalizarBusquedaUnidad((string) $unidad['nombre']);
+      if (!str_contains($codigo, $normalizado) && !str_contains($nombre, $normalizado)) continue;
+      $unidad['_coincidencia'] = $codigo === $normalizado ? 0
+        : (str_starts_with($codigo, $normalizado) ? 1
+          : ($nombre === $normalizado ? 2
+            : (str_starts_with($nombre, $normalizado) ? 3 : 4)));
       $items[] = $unidad;
     }
+    usort($items, static function (array $a, array $b): int {
+      return ($a['_coincidencia'] <=> $b['_coincidencia'])
+        ?: strcasecmp((string) ($a['nombre'] ?? ''), (string) ($b['nombre'] ?? ''));
+    });
+    foreach ($items as &$item) unset($item['_coincidencia']);
+    unset($item);
     return ['items' => array_slice($items, 0, $limite), 'has_more' => count($items) > $limite];
   }
 

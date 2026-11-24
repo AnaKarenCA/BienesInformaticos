@@ -78,7 +78,11 @@ class adminController extends Controller implements ControllerInterface
   function guardar_perfil()
   {
     $passwordRequest = ($_POST['section'] ?? '') === 'password';
+    $contactRequest = ($_POST['section'] ?? '') === 'contact' && ($_SERVER['HTTP_X_BI_PROFILE_CONTACT_REQUEST'] ?? '') === '1';
     $passwordResponseCode = 'system_error';
+    $contactResponseCode = 'validation_error';
+    $profileSecurityAction = null;
+    $profileSecurityAttemptRecorded = false;
     try {
       if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         $passwordResponseCode = 'validation_error';
@@ -95,29 +99,64 @@ class adminController extends Controller implements ControllerInterface
 
       $section = (string) ($_POST['section'] ?? '');
       if ($section === 'contact') {
+        $profileSecurityAction = 'contact_update';
         $beforeProfile = userModel::by_id($userId) ?: [];
         $email = trim((string) ($_POST['email'] ?? ''));
         $phone = trim((string) ($_POST['telefono'] ?? ''));
+        if ((string) ($beforeProfile['email'] ?? '') === $email && (string) ($beforeProfile['telefono'] ?? '') === $phone) {
+          if ($contactRequest) $this->profileContactJsonResponse('no_changes', 'No se detectaron cambios en los datos de contacto.', 200);
+          Flasher::info('No se detectaron cambios en los datos de contacto.');
+          Redirect::to('admin/perfil');
+        }
+
+        $currentPassword = (string) ($_POST['password_actual'] ?? '');
+        if (!$this->profileSecurityAttemptAllowed($userId, 'contact_update')) {
+          $this->recordProfileSecurityAttempt($userId, 'contact_update', false);
+          $profileSecurityAttemptRecorded = true;
+          $this->auditProfileSecurityFailure($userId, 'Se bloqueó un intento de actualización de datos de contacto por exceso de intentos.');
+          throw new Exception('Se alcanzó el límite temporal de intentos. Espera 15 minutos e inténtalo de nuevo.');
+        }
+        if ($currentPassword === '' || !password_verify($currentPassword . AUTH_SALT, (string) ($user['password'] ?? ''))) {
+          $this->recordProfileSecurityAttempt($userId, 'contact_update', false);
+          $profileSecurityAttemptRecorded = true;
+          $this->auditProfileSecurityFailure($userId, 'La contraseña actual no coincidió al actualizar datos de contacto.');
+          throw new Exception('La contraseña actual no coincide.');
+        }
         $length = function ($value) { return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value); };
         if ($email === '' && $phone === '') throw new Exception('Proporciona al menos un medio de contacto: correo electrónico o teléfono.');
         if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || $length($email) > 100)) throw new Exception('Ingresa un correo electrónico válido de hasta 100 caracteres.');
         if ($phone !== '' && !preg_match('/^[0-9]{7,15}$/', $phone)) throw new Exception('El teléfono debe contener únicamente entre 7 y 15 dígitos.');
         if ($email !== '' && userModel::query('SELECT id FROM bee_users WHERE email = :email AND id <> :id LIMIT 1', ['email' => $email, 'id' => $userId])) throw new Exception('Ese correo electrónico ya está registrado en otra cuenta.');
         $changes = ['email' => $email, 'telefono' => $phone];
+        $contactResponseCode = 'system_error';
         if (!userModel::update_by_id($userId, $changes)) throw new Exception('No se pudieron guardar los datos de contacto.');
         $afterProfile = userModel::by_id($userId) ?: [];
         $this->auditUpdate('bee_users', (string) $userId, $this->safeUserAuditFields($beforeProfile), $this->safeUserAuditFields($afterProfile), 'Actualización de datos de contacto del perfil.');
-        Flasher::success('¿Desea guardar los cambios?');
+        $this->recordProfileSecurityAttempt($userId, 'contact_update', true);
+        $profileSecurityAttemptRecorded = true;
+        if ($contactRequest) $this->profileContactJsonResponse('success', 'Datos de contacto actualizados correctamente.', 200);
+        Flasher::success('Los datos de contacto se actualizaron correctamente.');
       } elseif ($section === 'password') {
+        $profileSecurityAction = 'password_change';
         $passwordResponseCode = 'validation_error';
         $currentPassword = (string) ($_POST['password_actual'] ?? '');
         $newPassword = (string) ($_POST['password_nueva'] ?? '');
         $confirmPassword = (string) ($_POST['password_confirmacion'] ?? '');
         $storedHash = (string) ($user['password'] ?? '');
 
+        if (!$this->profileSecurityAttemptAllowed($userId, 'password_change')) {
+          $this->recordProfileSecurityAttempt($userId, 'password_change', false);
+          $profileSecurityAttemptRecorded = true;
+          $this->auditProfileSecurityFailure($userId, 'Se bloqueó un intento de cambio de contraseña por exceso de intentos.');
+          throw new Exception('Se alcanzó el límite temporal de intentos. Espera 15 minutos e inténtalo de nuevo.');
+        }
+
         // Reconsultamos la cuenta autenticada en cada petición y verificamos la contraseña antes
         // de considerar cualquier cambio. No se acepta un ID de usuario enviado por el cliente.
         if ($currentPassword === '' || $storedHash === '' || !password_verify($currentPassword . AUTH_SALT, $storedHash)) {
+          $this->recordProfileSecurityAttempt($userId, 'password_change', false);
+          $profileSecurityAttemptRecorded = true;
+          $this->auditProfileSecurityFailure($userId, 'La contraseña actual fue incorrecta al cambiar la contraseña.');
           $passwordResponseCode = 'invalid_current_password';
           throw new Exception('No se pudo cambiar la contraseña porque la contraseña actual es incorrecta.');
         }
@@ -135,12 +174,33 @@ class adminController extends Controller implements ControllerInterface
         $newHash = password_hash($newPassword . AUTH_SALT, PASSWORD_BCRYPT);
         if (!is_string($newHash) || $newHash === '') throw new Exception('No se pudo proteger la nueva contraseña.');
         if (!userModel::update_by_id($userId, ['password' => $newHash])) throw new Exception('No se pudo actualizar la contraseña.');
-        $this->auditSafe(['accion' => 'UPDATE', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_users', 'id_registro' => (string) $userId, 'observaciones' => 'Se actualizaron las credenciales del perfil; no se registraron contraseñas ni hashes.']);
-        $this->profilePasswordJsonResponse('success', 'La contraseña se ha cambiado exitosamente.', 200);
+
+        if (!session_regenerate_id(true)) throw new RuntimeException('No fue posible renovar la sesión de seguridad.');
+        $revokedSessions = 0;
+        if (class_exists('UserSessionManager') && UserSessionManager::available()) {
+          $revokedSessions = UserSessionManager::revokeOtherSessions($userId, 'password_changed');
+          UserSessionManager::rebindCurrentSession($userId);
+        } elseif (persistent_session()) {
+          // Compatibilidad con instalaciones que aún no aplicaron la migración centralizada.
+          BeeSession::new_session($userId);
+        }
+
+        $this->recordProfileSecurityAttempt($userId, 'password_change', true);
+        $profileSecurityAttemptRecorded = true;
+        $this->auditSafe(['accion' => 'UPDATE', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_users', 'id_registro' => (string) $userId, 'observaciones' => 'Se actualizaron las credenciales del perfil; no se registraron contraseñas ni hashes. Se renovó la sesión actual y se revocaron ' . $revokedSessions . ' sesiones persistentes adicionales.']);
+        $this->profilePasswordJsonResponse('success', 'La contraseña se cambió correctamente y se cerraron las demás sesiones.', 200);
       } else {
         throw new Exception('La sección de perfil solicitada no es válida.');
       }
     } catch (Throwable $e) {
+      if ($profileSecurityAction !== null && !$profileSecurityAttemptRecorded && isset($userId) && $userId > 0) {
+        try {
+          $this->recordProfileSecurityAttempt($userId, $profileSecurityAction, false);
+          $this->auditProfileSecurityFailure($userId, 'La operación sensible del perfil no se completó.');
+        } catch (Throwable $securityAuditError) {
+          if (function_exists('logger')) logger('No fue posible registrar el intento de seguridad del perfil: ' . $securityAuditError->getMessage(), 'error');
+        }
+      }
       if ($passwordRequest) {
         if ($passwordResponseCode === 'invalid_current_password') {
           $this->profilePasswordJsonResponse('invalid_current_password', 'No se pudo cambiar la contraseña porque la contraseña actual es incorrecta.', 422);
@@ -149,6 +209,12 @@ class adminController extends Controller implements ControllerInterface
           $this->profilePasswordJsonResponse('system_error', 'No se pudo cambiar la contraseña debido a un error del sistema.', 500);
         }
         $this->profilePasswordJsonResponse('validation_error', $e->getMessage(), 422);
+      }
+      if ($contactRequest) {
+        $message = $contactResponseCode === 'system_error'
+          ? 'No fue posible actualizar los datos de contacto. Inténtalo nuevamente.'
+          : $e->getMessage();
+        $this->profileContactJsonResponse('error', $message, $contactResponseCode === 'system_error' ? 500 : 422);
       }
       Flasher::error($e->getMessage());
     }
@@ -162,6 +228,16 @@ class adminController extends Controller implements ControllerInterface
     header('Cache-Control: no-store, max-age=0');
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['success' => $code === 'success', 'code' => $code, 'message' => $message]);
+    exit;
+  }
+
+  /** Respuesta JSON del contacto; no incluye datos técnicos ni secretos. */
+  private function profileContactJsonResponse(string $code, string $message, int $status): void
+  {
+    http_response_code($status);
+    header('Cache-Control: no-store, max-age=0');
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => $code === 'success', 'code' => $code, 'message' => $message], JSON_UNESCAPED_UNICODE);
     exit;
   }
 
@@ -368,16 +444,6 @@ class adminController extends Controller implements ControllerInterface
       $matrixRole['is_global_admin'] = in_array('admin-access', array_column((new BeeRoleManager((string) $matrixRole['slug']))->getPermissions(), 'slug'), true);
     }
     unset($matrixRole);
-    $selectedUserId = (int) ($_GET['usuario'] ?? 0);
-    $selectedUser = null;
-    $matrixUsers = userModel::users_for_matrix();
-    foreach ($matrixUsers as $item) if ((int) $item['id'] === $selectedUserId) { $selectedUser = $item; break; }
-    $effectivePermissions = [];
-    if ($selectedUser) {
-      try { $effectivePermissions = array_column((new BeeRoleManager((string) $selectedUser['rol']))->getPermissions(), 'slug'); }
-      catch (Throwable $e) { $effectivePermissions = []; }
-      if (in_array('admin-access', $effectivePermissions, true)) $effectivePermissions = array_column($matrix['permissions'], 'slug');
-    }
     $operationLabels = [
       'inicio-consultar' => 'Consultar inicio', 'bienes-consultar' => 'Consultar bienes',
       'bienes-crear' => 'Crear bienes', 'bienes-actualizar' => 'Modificar bienes', 'bienes-activar' => 'Activar bienes', 'bienes-desactivar' => 'Desactivar bienes', 'bienes-imprimir' => 'Imprimir bienes',
@@ -395,10 +461,6 @@ class adminController extends Controller implements ControllerInterface
     $this->setEngine('twig');
     $this->setTitle('Matriz de permisos');
     $this->addToData('matrix', $matrix);
-    $this->addToData('matrix_users', $matrixUsers);
-    $this->addToData('selected_user', $selectedUser);
-    $this->addToData('selected_user_id', $selectedUserId);
-    $this->addToData('effective_permissions', $effectivePermissions);
     $menuSections = [
       'Inicio' => ['access' => ['inicio-consultar'], 'context' => 'Panel principal', 'permissions' => ['inicio-consultar']],
       'Bienes' => ['access' => ['bienes-consultar'], 'context' => 'Consulta y mantenimiento del inventario de bienes', 'permissions' => ['bienes-consultar', 'bienes-crear', 'bienes-actualizar', 'bienes-activar', 'bienes-desactivar', 'bienes-imprimir']],
@@ -558,94 +620,6 @@ class adminController extends Controller implements ControllerInterface
       Flasher::success('Rol creado. Puede asignar el resto de permisos desde la matriz.');
     } catch (Throwable $e) { Flasher::error($e->getMessage()); }
     Redirect::to('admin/matriz-permisos');
-  }
-
-  function consultar_acceso_efectivo()
-  {
-    $this->requireAdministratorRole('roles-consultar');
-    if ($_SERVER['REQUEST_METHOD'] !== 'GET' || !$this->isAjaxRequest()) $this->jsonResponse(false, 'La solicitud de consulta no es válida.', 400);
-    $userId = filter_var($_GET['usuario'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    if (!$userId) $this->jsonResponse(false, 'Selecciona un usuario válido.', 422);
-
-    $selectedUser = null;
-    foreach (userModel::users_for_matrix() as $item) {
-      if ((int) $item['id'] === (int) $userId) { $selectedUser = $item; break; }
-    }
-    if (!$selectedUser) $this->jsonResponse(false, 'No se encontró el usuario seleccionado.', 404);
-
-    $matrix = userModel::permission_matrix();
-    $effectivePermissions = [];
-    try { $effectivePermissions = array_column((new BeeRoleManager((string) $selectedUser['rol']))->getPermissions(), 'slug'); }
-    catch (Throwable $e) { $effectivePermissions = []; }
-    if (in_array('admin-access', $effectivePermissions, true)) {
-      $effectivePermissions = array_column($matrix['permissions'], 'slug');
-    }
-
-    $operationLabels = [
-      'inicio-consultar' => 'Consultar inicio', 'bienes-consultar' => 'Consultar bienes',
-      'bienes-crear' => 'Crear bienes', 'bienes-actualizar' => 'Modificar bienes', 'bienes-activar' => 'Activar bienes', 'bienes-desactivar' => 'Desactivar bienes', 'bienes-imprimir' => 'Imprimir bienes',
-      'catalogos-consultar' => 'Consultar catálogos', 'catalogos-crear' => 'Crear catálogos',
-      'catalogos-actualizar' => 'Modificar catálogos', 'catalogos-activar' => 'Activar catálogos', 'catalogos-desactivar' => 'Desactivar catálogos',
-      'resguardos-consultar' => 'Consultar resguardos', 'movimientos-consultar' => 'Consultar movimientos',
-      'documentos-consultar' => 'Consultar documentos', 'documentos-generar' => 'Generar / descargar documentos PDF',
-      'reportes-exportar' => 'Exportar / descargar reporte de inventario (PDF)',
-      'usuarios-consultar' => 'Consultar usuarios', 'usuarios-crear' => 'Crear usuarios', 'usuarios-actualizar' => 'Modificar usuarios', 'usuarios-eliminar' => 'Eliminar usuarios', 'usuarios-activar' => 'Activar usuarios', 'usuarios-desactivar' => 'Desactivar usuarios', 'usuarios-cerrar-sesion' => 'Cerrar sesión de usuarios',
-      'roles-consultar' => 'Consultar roles y permisos', 'permisos-actualizar' => 'Modificar permisos de roles', 'auditoria-consultar' => 'Consultar auditoría del sistema', 'admin-access' => 'Acceso total a Administración',
-    ];
-    foreach ($matrix['permissions'] as &$permission) $permission['operacion'] = $operationLabels[(string) $permission['slug']] ?? 'Permiso';
-    unset($permission);
-    $menuSections = [
-      'Inicio' => ['permissions' => ['inicio-consultar']],
-      'Bienes' => ['permissions' => ['bienes-consultar', 'bienes-crear', 'bienes-actualizar', 'bienes-activar', 'bienes-desactivar', 'bienes-imprimir']],
-      'Catálogos' => ['permissions' => ['catalogos-consultar', 'catalogos-crear', 'catalogos-actualizar', 'catalogos-activar', 'catalogos-desactivar']],
-      'Resguardos' => ['permissions' => ['resguardos-consultar']],
-      'Traspasos' => ['permissions' => ['traspasos-consultar','traspasos-crear','traspasos-modificar','traspasos-cancelar','traspasos-subir-documento','traspasos-autorizar','traspasos-rechazar','traspasos-ejecutar','traspasos-confirmar-entrega','traspasos-confirmar-recepcion','traspasos-generar-tarjeta','traspasos-generar-resguardo','traspasos-descargar-documentos','traspasos-regularizar-documentos']],
-      'Movimientos' => ['permissions' => ['movimientos-consultar']],
-      'Documentos' => ['permissions' => ['documentos-consultar', 'documentos-generar']],
-      'Reportes' => ['permissions' => ['reportes-exportar']],
-      'Administración' => ['permissions' => ['usuarios-consultar', 'usuarios-crear', 'usuarios-actualizar', 'usuarios-eliminar', 'usuarios-activar', 'usuarios-desactivar', 'usuarios-cerrar-sesion', 'roles-consultar', 'permisos-actualizar', 'auditoria-consultar', 'admin-access']],
-    ];
-    $permissionsBySlug = [];
-    foreach ($matrix['permissions'] as $permission) $permissionsBySlug[(string) $permission['slug']] = $permission;
-    $mappedSlugs = [];
-    foreach ($menuSections as &$section) {
-      $section['permission_rows'] = [];
-      foreach ($section['permissions'] as $slug) if (isset($permissionsBySlug[$slug])) {
-        $section['permission_rows'][] = $permissionsBySlug[$slug];
-        $mappedSlugs[] = $slug;
-      }
-    }
-    unset($section);
-    $unmapped = array_values(array_filter($matrix['permissions'], static fn($permission) => !in_array((string) $permission['slug'], $mappedSlugs, true)));
-    if ($unmapped) $menuSections['Permisos sin sección asociada'] = ['permission_rows' => $unmapped];
-
-    $operationColumns = [];
-    foreach ($matrix['permissions'] as $permission) {
-      $operation = (string) ($permission['operacion'] ?? 'Permiso');
-      if (!in_array($operation, $operationColumns, true)) $operationColumns[] = $operation;
-    }
-    foreach ($menuSections as &$section) {
-      $section['effective_cells'] = [];
-      foreach ($operationColumns as $operation) {
-        $section['effective_cells'][$operation] = array_values(array_filter(
-          $section['permission_rows'],
-          static fn($permission) => (string) ($permission['operacion'] ?? 'Permiso') === $operation
-        ));
-      }
-    }
-    unset($section);
-
-    ob_start();
-    View::render('usuarios/acceso-efectivo', [
-      'selected_user' => $selectedUser,
-      'permission_groups' => $menuSections,
-      'operation_columns' => $operationColumns,
-      'effective_permissions' => $effectivePermissions,
-    ], 'twig');
-    $html = ob_get_clean();
-    header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['success' => true, 'html' => $html]);
-    exit;
   }
 
   function cambiar_estado_usuario($id = null)
@@ -990,6 +964,59 @@ class adminController extends Controller implements ControllerInterface
       if (function_exists('logger')) logger('No fue posible registrar auditoría administrativa: ' . $auditError->getMessage(), 'error');
       throw new RuntimeException('La operación no pudo confirmarse como auditada. Verifica el registro de auditoría antes de continuar.', 0, $auditError);
     }
+  }
+
+  private function profileSecurityTableAvailable(): bool
+  {
+    try {
+      $rows = Model::query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'bee_profile_security_attempts' LIMIT 1", []);
+      return !empty($rows);
+    } catch (Throwable $e) {
+      return false;
+    }
+  }
+
+  private function profileSecurityFingerprints(): array
+  {
+    return [
+      'session' => hash('sha256', 'profile-session|' . session_id()),
+      'ip' => hash('sha256', 'profile-ip|' . (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown')),
+    ];
+  }
+
+  private function profileSecurityAttemptAllowed(int $userId, string $action): bool
+  {
+    if (!$this->profileSecurityTableAvailable()) {
+      throw new RuntimeException('La protección contra intentos repetidos no está disponible. Aplica la migración de seguridad del perfil.');
+    }
+    $fingerprints = $this->profileSecurityFingerprints();
+    // created_at usa la zona horaria configurada por MySQL; usar la misma referencia
+    // evita comparar hora local contra UTC en instalaciones de Laragon.
+    $rows = Model::query('SELECT COUNT(*) AS total FROM bee_profile_security_attempts WHERE action = :action AND created_at >= CURRENT_TIMESTAMP(6) - INTERVAL 15 MINUTE AND (user_id = :user_id OR session_fingerprint = :session_fingerprint OR ip_fingerprint = :ip_fingerprint)', [
+      'action' => $action,
+      'user_id' => $userId,
+      'session_fingerprint' => $fingerprints['session'],
+      'ip_fingerprint' => $fingerprints['ip'],
+    ]);
+    return (int) ($rows[0]['total'] ?? 0) < 5;
+  }
+
+  private function recordProfileSecurityAttempt(int $userId, string $action, bool $succeeded): void
+  {
+    if (!$this->profileSecurityTableAvailable()) return;
+    $fingerprints = $this->profileSecurityFingerprints();
+    Model::query('INSERT INTO bee_profile_security_attempts (user_id, action, session_fingerprint, ip_fingerprint, succeeded) VALUES (:user_id, :action, :session_fingerprint, :ip_fingerprint, :succeeded)', [
+      'user_id' => $userId,
+      'action' => $action,
+      'session_fingerprint' => $fingerprints['session'],
+      'ip_fingerprint' => $fingerprints['ip'],
+      'succeeded' => $succeeded ? 1 : 0,
+    ]);
+  }
+
+  private function auditProfileSecurityFailure(int $userId, string $observaciones): void
+  {
+    $this->auditSafe(['accion' => 'PROFILE_SECURITY_FAILED', 'modulo' => 'administracion', 'tabla_seccion' => 'bee_users', 'id_registro' => (string) $userId, 'resultado' => 'FAILED', 'observaciones' => $observaciones]);
   }
 
   private static function newAuditOperationId(): string

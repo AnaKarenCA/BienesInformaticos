@@ -4,6 +4,8 @@
   const base = form.action.replace(/\/$/, '');
   const currentUrl = new URL(window.location.href);
   const hadModuleFilter = currentUrl.searchParams.has('modulo');
+  const advancedKeys = ['desde', 'hasta', 'usuario', 'tabla', 'registro'];
+  const hasAdvancedFilter = advancedKeys.some((key) => currentUrl.searchParams.get(key));
   if (hadModuleFilter) {
     currentUrl.searchParams.delete('modulo');
     history.replaceState({}, '', currentUrl);
@@ -21,10 +23,14 @@
     } catch (error) { if (error.name !== 'AbortError' && typeof window.notifyBee === 'function') window.notifyBee('error', error.message); }
   }
   function schedule() { clearTimeout(timer); timer = setTimeout(() => refresh(1), 350); }
-  form.querySelectorAll('input,select').forEach((control) => control.addEventListener(control.type === 'search' ? 'input' : 'change', schedule));
+  form.querySelectorAll('input,select').forEach((control) => {
+    control.addEventListener('change', schedule);
+    if (control.type !== 'select-one') control.addEventListener('input', schedule);
+  });
   document.getElementById('auditClear')?.addEventListener('click', () => { form.reset(); refresh(1); });
   const more = document.getElementById('auditMoreToggle'); const panel = document.getElementById('auditMore');
-  more?.addEventListener('click', () => { const open = panel.hidden; panel.hidden = !open; more.setAttribute('aria-expanded', String(open)); more.textContent = open ? 'Más filtros' : 'Ocultar filtros'; });
+  more?.addEventListener('click', () => { const open = panel.hidden; panel.hidden = !open; more.setAttribute('aria-expanded', String(open)); more.setAttribute('aria-label', open ? 'Filtros avanzados' : 'Ocultar filtros'); more.title = open ? 'Filtros avanzados' : 'Ocultar filtros'; });
+  if (hasAdvancedFilter && panel && more) { panel.hidden = false; more.setAttribute('aria-expanded', 'true'); more.setAttribute('aria-label', 'Ocultar filtros'); more.title = 'Ocultar filtros'; }
   function escape(value) { const node = document.createElement('span'); node.textContent = value === null || value === undefined || value === '' ? '—' : String(value); return node.innerHTML; }
   function value(value) { if (value === null || value === undefined) return '<span class="text-muted">NULL</span>'; if (typeof value === 'boolean') return value ? 'Sí' : 'No'; if (typeof value === 'object') return '<pre class="audit-json">' + escape(JSON.stringify(value, null, 2)) + '</pre>'; return escape(value); }
   function bindRows() {

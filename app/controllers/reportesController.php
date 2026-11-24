@@ -2,15 +2,214 @@
 
 class reportesController extends InventoryController implements ControllerInterface
 {
-  public function index() { $this->exportar_pdf(); }
+  public function index()
+  {
+    $this->can('reportes-exportar');
+    Redirect::to('bienes');
+  }
+
+  private function reportTypeFromRequest(): string
+  {
+    $type = (string) ($_GET['reporte'] ?? 'general');
+    return in_array($type, ['general', 'unidad', 'resguardante', 'tipo', 'estado', 'sin_resguardante'], true) ? $type : 'general';
+  }
+
+  private function reportFiltersFromRequest(string $reportType): array
+  {
+    return [
+      'q' => trim((string) ($_GET['rq'] ?? '')),
+      'unidad' => (int) ($_GET['unidad'] ?? 0),
+      'resguardante' => (int) ($_GET['resguardante'] ?? 0),
+      'tipo' => (int) ($_GET['tipo'] ?? 0),
+      'generico' => (int) ($_GET['generico'] ?? 0),
+      'grupo' => (int) ($_GET['grupo'] ?? 0),
+      'estado' => in_array((string) ($_GET['estado'] ?? ''), ['0', '1'], true) ? (string) $_GET['estado'] : '',
+      'fecha_desde' => $this->normalizeReportDate($_GET['fecha_desde'] ?? ''),
+      'fecha_hasta' => $this->normalizeReportDate($_GET['fecha_hasta'] ?? ''),
+      'sin_resguardante' => $reportType === 'sin_resguardante',
+    ];
+  }
+
+  private function normalizeReportDate($value): string
+  {
+    $value = trim((string) $value);
+    if ($value === '') return '';
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    return $date && $date->format('Y-m-d') === $value ? $value : '';
+  }
+
+  private function isAjaxReportRequest(): bool
+  {
+    return strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+  }
+
+  private function reportRequestError(string $message, int $status = 422): void
+  {
+    if ($this->isAjaxReportRequest()) {
+      http_response_code($status);
+      header('Content-Type: application/json; charset=utf-8');
+      header('Cache-Control: no-store, private');
+      echo json_encode(['success' => false, 'message' => $message], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+      return;
+    }
+    Flasher::error($message);
+    Redirect::to('bienes');
+  }
+
+  public function buscar_catalogo($tipo = null)
+  {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, private');
+    try {
+      if (!Auth::validate()) { http_response_code(401); echo json_encode(['success' => false, 'results' => [], 'message' => 'La sesión ya no está disponible.'], JSON_UNESCAPED_UNICODE); return; }
+      $user = $this->requireActiveAccount();
+      if (!$this->hasPermission('reportes-exportar', $user)) { http_response_code(403); echo json_encode(['success' => false, 'results' => [], 'message' => 'No tienes permiso para consultar catálogos de reportes.'], JSON_UNESCAPED_UNICODE); return; }
+      $termino = trim((string) ($_GET['q'] ?? ''));
+      if (mb_strlen($termino, 'UTF-8') > 100) { http_response_code(422); echo json_encode(['success' => false, 'results' => [], 'message' => 'La búsqueda es demasiado extensa.'], JSON_UNESCAPED_UNICODE); return; }
+      $tipo = (string) $tipo;
+      $unidadId = max(0, (int) ($_GET['unidad'] ?? 0));
+      $genericoId = max(0, (int) ($_GET['generico'] ?? 0));
+      $grupoId = max(0, (int) ($_GET['grupo'] ?? 0));
+      $resultados = match ($tipo) {
+        'unidad' => ReporteInventarioModel::buscarUnidades($termino),
+        'resguardante' => ReporteInventarioModel::buscarResguardantes($termino, 5, $unidadId),
+        'generico' => ReporteInventarioModel::buscarGenericos($termino),
+        'grupo' => ReporteInventarioModel::buscarGrupos($termino, 5, $genericoId),
+        'tipo' => ReporteInventarioModel::buscarTipos($termino, 5, $genericoId, $grupoId),
+        default => throw new InvalidArgumentException('Tipo de catálogo no válido.'),
+      };
+      echo json_encode(['success' => true, 'results' => $resultados, 'message' => $resultados ? '' : 'No se encontraron coincidencias.'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    } catch (InvalidArgumentException $e) {
+      http_response_code(422); echo json_encode(['success' => false, 'results' => [], 'message' => 'El tipo de búsqueda no es válido.'], JSON_UNESCAPED_UNICODE);
+    } catch (Throwable $e) {
+      http_response_code(500); if (function_exists('logger')) logger('Error en buscador de reportes: ' . $e->getMessage(), 'error');
+      echo json_encode(['success' => false, 'results' => [], 'message' => 'No fue posible consultar coincidencias. Inténtalo nuevamente.'], JSON_UNESCAPED_UNICODE);
+    }
+  }
   public function exportar_pdf()
   {
     $this->can('reportes-exportar');
-    $bienes = BienModel::buscar($_GET);
+    $format = strtolower(trim((string) ($_GET['formato'] ?? 'pdf')));
+    if (!in_array($format, ['pdf', 'excel'], true)) {
+      $this->reportRequestError('Selecciona un formato de exportación válido.'); return;
+    }
+    $reportType = $this->reportTypeFromRequest();
+    $filters = $this->reportFiltersFromRequest($reportType);
+    $fechaDesdeSolicitada = trim((string) ($_GET['fecha_desde'] ?? ''));
+    $fechaHastaSolicitada = trim((string) ($_GET['fecha_hasta'] ?? ''));
+    if (($fechaDesdeSolicitada !== '' && $filters['fecha_desde'] === '') || ($fechaHastaSolicitada !== '' && $filters['fecha_hasta'] === '')) {
+      $this->reportRequestError('Las fechas deben utilizar el formato AAAA-MM-DD.'); return;
+    }
+    if ($filters['fecha_desde'] !== '' && $filters['fecha_hasta'] !== '' && $filters['fecha_desde'] > $filters['fecha_hasta']) {
+      $this->reportRequestError('La fecha inicial no puede ser posterior a la fecha final.'); return;
+    }
+    if (in_array($reportType, ['unidad', 'resguardante', 'tipo'], true)) {
+      if ($reportType === 'tipo') {
+        if ((int) ($filters['tipo'] ?? 0) < 1 && (int) ($filters['grupo'] ?? 0) < 1 && (int) ($filters['generico'] ?? 0) < 1) { $this->reportRequestError('Selecciona un nivel de clasificación válido antes de generar el reporte.'); return; }
+      } else {
+        $required = ['unidad' => 'unidad administrativa', 'resguardante' => 'resguardante'][$reportType];
+        $value = (int) ($filters[$reportType] ?? 0);
+        if ($value < 1) { $this->reportRequestError('Selecciona un ' . $required . ' válido antes de generar el reporte.'); return; }
+      }
+    }
+    $bienes = ReporteInventarioModel::inventario($filters);
+    if (!$bienes) {
+      if ($this->isAjaxReportRequest()) {
+        http_response_code(404);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, private');
+        echo json_encode(['success' => false, 'message' => 'No existen bienes para los criterios seleccionados.'], JSON_UNESCAPED_UNICODE);
+        return;
+      }
+        Flasher::info('No existen bienes para los criterios seleccionados.'); Redirect::to('bienes'); return;
+    }
+    if ($format === 'excel') {
+      $this->streamInventoryExcel($bienes);
+      return;
+    }
+    $criterios = [];
+    $primero = $bienes[0];
+    if (!empty($filters['unidad'])) $criterios[] = 'Unidad administrativa: ' . ($primero['unidad_nombre'] ?? 'Seleccionada');
+    if (!empty($filters['resguardante'])) $criterios[] = 'Resguardante: ' . ($primero['resguardante_nombre'] ?? 'Seleccionado');
+    if (!empty($filters['generico'])) $criterios[] = 'Activo genérico: ' . ($primero['activo_generico_nombre'] ?? 'Seleccionado');
+    if (!empty($filters['grupo'])) $criterios[] = 'Grupo: ' . ($primero['grupo_nombre'] ?? 'Seleccionado');
+    if (!empty($filters['tipo'])) $criterios[] = 'Activo específico: ' . ($primero['activo_especifico_nombre'] ?? 'Seleccionado');
+    if ($filters['estado'] !== '') $criterios[] = 'Estado: ' . ((string) $filters['estado'] === '1' ? 'Activos' : 'Inactivos');
+    if ($filters['fecha_desde'] !== '') $criterios[] = 'Desde: ' . $filters['fecha_desde'];
+    if ($filters['fecha_hasta'] !== '') $criterios[] = 'Hasta: ' . $filters['fecha_hasta'];
+    $titulos = ['general' => 'Inventario general', 'unidad' => 'Inventario por unidad administrativa', 'resguardante' => 'Inventario por resguardante', 'tipo' => 'Inventario por clasificación de activo', 'estado' => 'Inventario por estado', 'sin_resguardante' => 'Inventario sin resguardante'];
+    $titulo = ($titulos[$reportType] ?? 'Reporte de inventario') . ($criterios ? ' — ' . implode(' · ', $criterios) : '');
     $pdf = new BeePdf();
     $pdf->streamPdf(true);
-    $pdf->setOrientation('landscape');
-    $pdf->create('inventario-bienes', ReporteModel::inventarioHtml($bienes), true);
+    $pdf->setPageNumbering(true);
+    $pdf->setSize('letter');
+    $pdf->setOrientation('portrait');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    $generadoEn = new DateTimeImmutable('now', new DateTimeZone('America/Mexico_City'));
+    $nombreArchivo = 'Inventario_' . $generadoEn->format('YmdHi');
+    $pdf->create($nombreArchivo, ReporteModel::inventarioHtml($bienes, $titulo), true);
+  }
+
+  private function streamInventoryExcel(array $bienes): void
+  {
+    if (!class_exists('ZipArchive')) throw new RuntimeException('La generación de archivos Excel no está disponible en este servidor.');
+    $xml = static function (string $value): string {
+      return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+    };
+    $cell = static function ($value) use ($xml): string {
+      $value = (string) ($value ?? '');
+      return '<c t="inlineStr"><is><t xml:space="preserve">' . $xml($value) . '</t></is></c>';
+    };
+    $headers = ['Fecha de registro', 'CEA', 'Inventario', 'Serie', 'Activo específico', 'Resguardante', 'Dependencia', 'Estatus'];
+    $rows = [$headers];
+    foreach ($bienes as $bien) {
+      $dependencia = trim(implode(' - ', array_filter([(string) ($bien['codigo_ua'] ?? ''), (string) ($bien['unidad_nombre'] ?? '')], static fn($value) => $value !== '')));
+      $resguardante = trim(implode(' | ', array_filter([(string) ($bien['resguardante_csp'] ?? ''), (string) ($bien['resguardante_nombre'] ?? '')], static fn($value) => $value !== '')));
+      $rows[] = [
+        (string) ($bien['fecha_registro'] ?? ''),
+        (string) ($bien['nic_cea'] ?? ''),
+        (string) ($bien['numero_inventario'] ?? ''),
+        (string) ($bien['numero_serie'] ?? ''),
+        (string) ($bien['activo_especifico_nombre'] ?? ''),
+        $resguardante,
+        $dependencia,
+        (int) ($bien['activo'] ?? 0) === 1 ? 'Activo' : 'Inactivo',
+      ];
+    }
+    $sheetRows = '';
+    foreach ($rows as $rowIndex => $row) {
+      $cells = '';
+      foreach ($row as $columnIndex => $value) {
+        $column = '';
+        $number = $columnIndex + 1;
+        while ($number > 0) { $remainder = ($number - 1) % 26; $column = chr(65 + $remainder) . $column; $number = (int) (($number - $remainder) / 26); }
+        $cells .= '<c r="' . $column . ($rowIndex + 1) . '" t="inlineStr"><is><t xml:space="preserve">' . $xml((string) $value) . '</t></is></c>';
+      }
+      $sheetRows .= '<row r="' . ($rowIndex + 1) . '">' . $cells . '</row>';
+    }
+    $sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' . $sheetRows . '</sheetData></worksheet>';
+    $workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Inventario" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    $contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>';
+    $rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+    $workbookRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    $temporary = tempnam(sys_get_temp_dir(), 'inventario_xlsx_');
+    $zip = new ZipArchive();
+    if ($zip->open($temporary, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) throw new RuntimeException('No fue posible preparar el archivo Excel.');
+    $zip->addFromString('[Content_Types].xml', $contentTypes);
+    $zip->addFromString('_rels/.rels', $rootRels);
+    $zip->addFromString('xl/workbook.xml', $workbook);
+    $zip->addFromString('xl/_rels/workbook.xml.rels', $workbookRels);
+    $zip->addFromString('xl/worksheets/sheet1.xml', $sheet);
+    $zip->close();
+    $generated = new DateTimeImmutable('now', new DateTimeZone('America/Mexico_City'));
+    $filename = 'Inventario_' . $generated->format('YmdHi') . '.xlsx';
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Content-Length: ' . (string) filesize($temporary));
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    readfile($temporary);
+    @unlink($temporary);
   }
 
   /** Genera la ficha PDF del bien desde la misma librería usada por los reportes. */

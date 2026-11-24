@@ -1,0 +1,13 @@
+{% if pagination.total > 0 %}
+<nav class="app-pagination d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" data-record-pagination aria-label="Paginación del inventario">
+  <small class="text-muted">Página {{ pagination.page }} de {{ pagination.pages }} · Mostrando {{ pagination.from }}–{{ pagination.to }} de {{ pagination.total }} bienes</small>
+  <ul class="pagination pagination-sm mb-0">
+    <li class="page-item {{ pagination.page <= 1 ? 'disabled' : '' }}"><button class="page-link" type="button" data-record-page="{{ pagination.page - 1 }}" {{ pagination.page <= 1 ? 'disabled' : '' }} aria-label="Página anterior">« Anterior</button></li>
+    {% for item in pagination.links %}
+      {% if item.ellipsis %}<li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li>
+      {% else %}<li class="page-item {{ item.active ? 'active' : '' }}"><button class="page-link" type="button" data-record-page="{{ item.page }}" {{ item.active ? 'aria-current="page"' : '' }}>{{ item.page }}</button></li>{% endif %}
+    {% endfor %}
+    <li class="page-item {{ pagination.page >= pagination.pages ? 'disabled' : '' }}"><button class="page-link" type="button" data-record-page="{{ pagination.page + 1 }}" {{ pagination.page >= pagination.pages ? 'disabled' : '' }} aria-label="Página siguiente">Siguiente »</button></li>
+  </ul>
+</nav>
+{% endif %}

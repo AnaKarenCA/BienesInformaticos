@@ -1,13 +1,14 @@
 {% if pagination.pages > 1 %}
+{% set pagination_url_base = pagination.url_base|default('') %}
 <nav class="app-pagination d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" data-record-pagination aria-label="Paginación">
   <small class="text-muted">Mostrando {{ pagination.from }}–{{ pagination.to }} de {{ pagination.total }} {{ pagination.entity_label|default('bienes') }}</small>
   <ul class="pagination pagination-sm mb-0">
-    <li class="page-item {{ pagination.page <= 1 ? 'disabled' : '' }}"><button class="page-link" type="button" data-record-page="{{ pagination.page - 1 }}" {{ pagination.page <= 1 ? 'disabled' : '' }} aria-label="Página anterior">« Anterior</button></li>
+    <li class="page-item {{ pagination.page <= 1 ? 'disabled' : '' }}">{% if pagination_url_base and pagination.page > 1 %}<a class="page-link" href="{{ pagination_url_base }}&pagina={{ pagination.page - 1 }}" data-record-page="{{ pagination.page - 1 }}" aria-label="Página anterior">« Anterior</a>{% else %}<button class="page-link" type="button" data-record-page="{{ pagination.page - 1 }}" {{ pagination.page <= 1 ? 'disabled' : '' }} aria-label="Página anterior">« Anterior</button>{% endif %}</li>
     {% for item in pagination.links %}
       {% if item.ellipsis %}<li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li>
-      {% else %}<li class="page-item {{ item.active ? 'active' : '' }}"><button class="page-link" type="button" data-record-page="{{ item.page }}" {{ item.active ? 'aria-current="page"' : '' }}>{{ item.page }}</button></li>{% endif %}
+      {% else %}<li class="page-item {{ item.active ? 'active' : '' }}">{% if pagination_url_base %}<a class="page-link" href="{{ pagination_url_base }}&pagina={{ item.page }}" data-record-page="{{ item.page }}" {{ item.active ? 'aria-current="page"' : '' }}>{{ item.page }}</a>{% else %}<button class="page-link" type="button" data-record-page="{{ item.page }}" {{ item.active ? 'aria-current="page"' : '' }}>{{ item.page }}</button>{% endif %}</li>{% endif %}
     {% endfor %}
-    <li class="page-item {{ pagination.page >= pagination.pages ? 'disabled' : '' }}"><button class="page-link" type="button" data-record-page="{{ pagination.page + 1 }}" {{ pagination.page >= pagination.pages ? 'disabled' : '' }} aria-label="Página siguiente">Siguiente »</button></li>
+    <li class="page-item {{ pagination.page >= pagination.pages ? 'disabled' : '' }}">{% if pagination_url_base and pagination.page < pagination.pages %}<a class="page-link" href="{{ pagination_url_base }}&pagina={{ pagination.page + 1 }}" data-record-page="{{ pagination.page + 1 }}" aria-label="Página siguiente">Siguiente »</a>{% else %}<button class="page-link" type="button" data-record-page="{{ pagination.page + 1 }}" {{ pagination.page >= pagination.pages ? 'disabled' : '' }} aria-label="Página siguiente">Siguiente »</button>{% endif %}</li>
   </ul>
 </nav>
 {% elseif pagination.total > 0 %}<small class="d-block text-muted mt-3">Mostrando {{ pagination.from }}–{{ pagination.to }} de {{ pagination.total }} {{ pagination.entity_label|default('bienes') }}</small>{% endif %}

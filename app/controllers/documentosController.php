@@ -4,12 +4,22 @@
 class documentosController extends InventoryController implements ControllerInterface
 {
   private const PENDING_PER_PAGE = 20;
+  private const ARCHIVE_PER_PAGE = 20;
 
   public function index()
   {
-    $this->requirePermission('documentos-consultar');
     $this->setTitle('Centro documental');
     $requestedTab = (string) ($_GET['tab'] ?? 'pendientes');
+    if ($requestedTab === 'reportes') {
+      $this->requirePermission('reportes-exportar');
+      $legacyQuery = $_GET;
+      unset($legacyQuery['tab']);
+      $target = get_base_url() . 'reportes';
+      if ($legacyQuery) $target .= '?' . http_build_query($legacyQuery);
+      header('Location: ' . $target, true, 302);
+      exit;
+    }
+    $this->requirePermission('documentos-consultar');
     // La antigua vista de documentación actual se integra en Archivo. Los
     // marcadores externos se conservan mediante una redirección explícita.
     if ($requestedTab === 'documentacion') {
@@ -20,27 +30,11 @@ class documentosController extends InventoryController implements ControllerInte
       header('Location: ' . get_base_url() . 'documentos/?' . http_build_query($legacyQuery), true, 302);
       exit;
     }
-    $allowedTabs = ['pendientes', 'archivo', 'reportes'];
+    $allowedTabs = ['pendientes', 'archivo'];
     if (!in_array($requestedTab, $allowedTabs, true)) $requestedTab = 'pendientes';
-    $canViewReports = $this->hasPermission('reportes-exportar');
-    if ($requestedTab === 'reportes' && !$canViewReports) $requestedTab = 'pendientes';
-    $reportsActive = $requestedTab === 'reportes';
-    $reportType = (string) ($_GET['reporte'] ?? 'general');
-    $allowedReports = ['general', 'unidad', 'resguardante', 'tipo', 'estado', 'sin_resguardante'];
-    if (!in_array($reportType, $allowedReports, true)) $reportType = 'general';
-    $reportFilters = [
-      'q' => trim((string) ($_GET['rq'] ?? '')),
-      'unidad' => (int) ($_GET['unidad'] ?? 0),
-      'resguardante' => (int) ($_GET['resguardante'] ?? 0),
-      'tipo' => (int) ($_GET['tipo'] ?? 0),
-      'estado' => in_array((string) ($_GET['estado'] ?? ''), ['0', '1'], true) ? (string) $_GET['estado'] : '',
-      'sin_resguardante' => $reportType === 'sin_resguardante',
-    ];
-    $reportRows = $reportsActive ? ReporteInventarioModel::inventario($reportFilters) : [];
-    $reportSummary = $reportsActive ? ReporteInventarioModel::resumen($reportRows) : ['activos' => 0, 'inactivos' => 0, 'con_resguardante' => 0, 'sin_resguardante' => 0, 'inconsistencias' => 0];
-    $reportCatalogs = $reportsActive ? ReporteInventarioModel::catalogos() : ['unidades' => [], 'resguardantes' => [], 'tipos' => []];
     $archiveFilters = [
       'q' => trim((string) ($_GET['aq'] ?? '')),
+      'archivo_unificado' => true,
       // Un valor vacío no debe convertirse en 0: BienModel interpreta 0
       // como una condición SQL y por eso Archivo quedaba sin resultados.
       'unidad' => filter_var($_GET['a_unidad'] ?? null, FILTER_VALIDATE_INT) ?: '',
@@ -49,19 +43,29 @@ class documentosController extends InventoryController implements ControllerInte
       'situaciones' => array_values(array_filter((array) ($_GET['situacion'] ?? []), static fn($value): bool => in_array(strtoupper((string) $value), ['VIGENTE', 'PROCESO', 'HISTORIAL'], true))),
     ];
     $archiveTotal = 0;
-    $archivePagination = RecordPagination::normalizePage((int) ($_GET['pagina'] ?? 1), 0);
-    // Esta es la única lista de bienes que llega a Archivo: 50 por página.
+    $archivePagination = RecordPagination::normalizePage((int) ($_GET['pagina'] ?? 1), 0, self::ARCHIVE_PER_PAGE);
+    // Esta es la única lista de bienes que llega a Archivo: 20 por página.
     // Pendientes se calcula por expedientes documentales y no depende de ella.
-    $bienes = BienModel::buscar($archiveFilters, RecordPagination::PER_PAGE, 0, $archiveTotal);
-    $archivePagination = RecordPagination::normalizePage((int) ($_GET['pagina'] ?? 1), $archiveTotal);
+    $bienes = BienModel::buscar($archiveFilters, self::ARCHIVE_PER_PAGE, 0, $archiveTotal);
+    $archivePagination = RecordPagination::normalizePage((int) ($_GET['pagina'] ?? 1), $archiveTotal, self::ARCHIVE_PER_PAGE);
     if ($archivePagination['offset'] > 0) {
-      $bienes = BienModel::buscar($archiveFilters, RecordPagination::PER_PAGE, $archivePagination['offset']);
+      $bienes = BienModel::buscar($archiveFilters, self::ARCHIVE_PER_PAGE, $archivePagination['offset']);
     }
     $archivePagination['links'] = RecordPagination::links($archivePagination['page'], $archivePagination['pages']);
-    $archiveCatalogs = $requestedTab === 'archivo' ? ReporteInventarioModel::catalogos() : ['unidades' => [], 'resguardantes' => [], 'tipos' => []];
+    // Se conservan a_unidad y a_resguardante para que los enlaces antiguos no
+    // fallen, aunque ya no se muestran como filtros separados en Archivo.
     $transferRows = TraspasoModel::query("SELECT t.id_traspaso,t.folio,t.tipo,t.estado,t.fecha_creacion,t.id_usuario_creador,t.id_unidad_origen,t.id_unidad_destino,t.id_resguardante_destino,uo.nombre AS unidad_origen_nombre,uo.codigo_ua AS unidad_origen_codigo,ud.nombre AS unidad_destino_nombre,ud.codigo_ua AS unidad_destino_codigo,CONCAT_WS(' ',rd.nombre,rd.apellido_paterno,NULLIF(rd.apellido_materno,'')) AS resguardante_destino_nombre FROM traspaso t LEFT JOIN unidad_administrativa uo ON uo.id_unidad=t.id_unidad_origen LEFT JOIN unidad_administrativa ud ON ud.id_unidad=t.id_unidad_destino LEFT JOIN resguardante rd ON rd.id_resguardante=t.id_resguardante_destino ORDER BY t.id_traspaso DESC") ?: [];
-    $transferBienRows = TraspasoModel::query("SELECT tb.id_traspaso,b.id_bien,b.clave_interna,b.nombre_bien FROM traspaso_bien tb JOIN bien b ON b.id_bien=tb.id_bien ORDER BY tb.id_traspaso") ?: [];
+    $transferBienRows = TraspasoModel::query("SELECT tb.id_traspaso,b.id_bien,b.clave_interna,b.numero_inventario,b.nombre_bien FROM traspaso_bien tb JOIN bien b ON b.id_bien=tb.id_bien ORDER BY tb.id_traspaso") ?: [];
     $currentCustodyRows = TraspasoModel::query("SELECT r.id_bien,tb.id_traspaso FROM resguardo r JOIN traspaso_bien tb ON tb.id_resguardo_destino=r.id_resguardo AND tb.id_bien=r.id_bien WHERE r.activo=1") ?: [];
+    $transferBienDetails = [];
+    foreach ($transferBienRows as $transferBienRow) {
+      $transferBienDetails[(int) $transferBienRow['id_traspaso']][] = [
+        'id_bien' => (int) $transferBienRow['id_bien'],
+        'clave_interna' => $transferBienRow['clave_interna'] ?? null,
+        'numero_inventario' => $transferBienRow['numero_inventario'] ?? null,
+        'nombre_bien' => $transferBienRow['nombre_bien'] ?? null,
+      ];
+    }
     $currentTransferByBien = [];
     foreach ($currentCustodyRows as $currentCustody) $currentTransferByBien[(int) $currentCustody['id_bien']] = (int) $currentCustody['id_traspaso'];
     $documentRows = TraspasoModel::query("SELECT d.id_traspaso_documento,d.id_traspaso,d.id_bien,d.tipo_documento,d.nombre_original,d.version,d.fecha_carga,d.id_usuario_carga,d.id_documento_anterior,t.folio,t.tipo AS tipo_traspaso,t.id_usuario_creador,t.estado,t.motivo_rechazo,t.fecha_creacion,tb.id_resguardante_origen,b.clave_interna,b.numero_inventario,b.nombre_bien,ucre.nombre AS responsable_nombre,ucre.username AS responsable_username FROM traspaso_documento d JOIN traspaso t ON t.id_traspaso=d.id_traspaso LEFT JOIN traspaso_bien tb ON tb.id_traspaso=d.id_traspaso AND tb.id_bien=d.id_bien LEFT JOIN bien b ON b.id_bien=d.id_bien LEFT JOIN bee_users ucre ON ucre.id=t.id_usuario_creador ORDER BY d.id_traspaso_documento DESC") ?: [];
@@ -120,7 +124,7 @@ class documentosController extends InventoryController implements ControllerInte
       if (!isset($latest[$key]) || (int) ($document['version'] ?? 0) > (int) ($latest[$key]['version'] ?? 0) || ((int) ($document['version'] ?? 0) === (int) ($latest[$key]['version'] ?? 0) && (int) $document['id_traspaso_documento'] > (int) $latest[$key]['id_traspaso_documento'])) $latest[$key] = $document;
     }
 
-    $requiredTypes = ['TARJETA_RESGUARDO', 'RESGUARDO_EQUIPO', 'BAJA_RESGUARDANTE'];
+    $requiredTypes = ArchivoDocumentalService::tiposDocumentosArchivo();
     $byTransfer = [];
     $transferBienIds = [];
     $documentosVigentes = 0; $documentosValidados = 0; $pendientesEvidencia = 0; $pendientesValidacion = 0; $rechazados = 0; $oficiosPendientes = 0; $oficiosRechazados = 0;
@@ -129,6 +133,14 @@ class documentosController extends InventoryController implements ControllerInte
       $requiresEvidence = in_array($type, $requiredTypes, true) && ($type !== 'BAJA_RESGUARDANTE' || !empty($document['id_resguardante_origen']));
       $originId = (int) $document['id_traspaso_documento'];
       $state = $currentEvidence[$originId]['evidence_state'] ?? 'SIN_EVIDENCIA';
+      // Un expediente COMPLETADO ya pasó la validación de su última
+      // evidencia obligatoria. Si por datos históricos no existe el evento
+      // de validación asociado, no debe volver a mostrarse como pendiente en
+      // Archivo. Se conserva un rechazo explícito para no ocultar una
+      // inconsistencia que requiera atención.
+      if ((string) ($document['estado'] ?? '') === 'COMPLETADO' && $requiresEvidence && $state !== 'RECHAZADO') {
+        $state = 'VALIDADO';
+      }
       $document['evidence_required'] = $requiresEvidence;
       $document['evidence_state'] = $state;
       $document['evidence_date'] = $currentEvidence[$originId]['date'] ?? null;
@@ -137,6 +149,7 @@ class documentosController extends InventoryController implements ControllerInte
       // el PDF generado que le dio origen. Si aún no hay evidencia, conserva 0.
       $document['evidence_document_id'] = (int) ($currentEvidence[$originId]['id'] ?? 0);
       $document['queue_kind'] = $type === 'OFICIO_AUTORIZACION' ? 'OFICIO' : 'EVIDENCIA';
+      $document['bienes_asociados'] = $type === 'OFICIO_AUTORIZACION' ? ($transferBienDetails[(int) $document['id_traspaso']] ?? []) : [];
       $document['previous_versions'] = max(0, (int) ($documentVersionCounts[(int) $document['id_traspaso'] . '|' . (int) ($document['id_bien'] ?? 0) . '|' . $type] ?? 1) - 1);
       $document['current_bien_document'] = (int) ($document['id_bien'] ?? 0) > 0 && (int) ($currentTransferByBien[(int) $document['id_bien']] ?? 0) === (int) $document['id_traspaso'];
       $document['traspaso_folio'] = (string) ($document['folio'] ?? '');
@@ -252,6 +265,7 @@ class documentosController extends InventoryController implements ControllerInte
     $pendingPagination = RecordPagination::normalizePage($pendingRequestedPage, count($pendingRows), self::PENDING_PER_PAGE);
     $pendingPagination['links'] = RecordPagination::links($pendingPagination['page'], $pendingPagination['pages']);
     $pendingPagination['entity_label'] = 'pendientes';
+    $pendingPagination['url_base'] = get_base_url() . 'documentos/?tab=pendientes' . ($pendingFilter !== 'ATENCION' ? '&pendiente_estado=' . rawurlencode($pendingFilter) : '');
     $pendingEvidencias = array_slice($pendingRows, $pendingPagination['offset'], self::PENDING_PER_PAGE);
     $bienCatalog = [];
     foreach ($bienes as $bien) $bienCatalog[(int) $bien['id_bien']] = $bien;
@@ -273,6 +287,7 @@ class documentosController extends InventoryController implements ControllerInte
         'resguardante_csp' => $bien['resguardante_csp'] ?? null,
         'unidad_nombre' => $bien['unidad_nombre'] ?? null,
         'codigo_ua' => $bien['codigo_ua'] ?? null,
+        'traspaso_activo' => null,
         'expedientes' => [],
       ];
     }
@@ -288,8 +303,17 @@ class documentosController extends InventoryController implements ControllerInte
       foreach (array_keys($transferBienIdsForArchive) as $bienId) {
         if (!isset($bienCatalog[$bienId])) continue;
         $bien = $bienCatalog[$bienId] ?? ['id_bien' => $bienId, 'clave_interna' => 'Sin clave', 'nombre_bien' => 'Bien no disponible'];
-        $archiveIndex[$bienId] ??= ['id_bien' => $bienId, 'clave_interna' => $bien['clave_interna'] ?? null, 'numero_inventario' => $bien['numero_inventario'] ?? null, 'numero_serie' => $bien['numero_serie'] ?? null, 'nombre_bien' => $bien['nombre_bien'] ?? null, 'resguardante_nombre' => $bien['resguardante_nombre'] ?? null, 'unidad_nombre' => $bien['unidad_nombre'] ?? null, 'expedientes' => []];
-        $transferDocuments = array_values(array_filter($allTransferDocuments[$transferId] ?? [], static fn(array $doc): bool => !isset($evidenceDocumentIds[(int) ($doc['id_traspaso_documento'] ?? 0)]) && ((int) ($doc['id_bien'] ?? 0) === $bienId || $doc['tipo_documento'] === 'OFICIO_AUTORIZACION') && in_array((string) ($doc['tipo_documento'] ?? ''), array_merge($requiredTypes, ['OFICIO_AUTORIZACION']), true)));
+        $archiveIndex[$bienId] ??= ['id_bien' => $bienId, 'clave_interna' => $bien['clave_interna'] ?? null, 'numero_inventario' => $bien['numero_inventario'] ?? null, 'numero_serie' => $bien['numero_serie'] ?? null, 'nombre_bien' => $bien['nombre_bien'] ?? null, 'resguardante_nombre' => $bien['resguardante_nombre'] ?? null, 'unidad_nombre' => $bien['unidad_nombre'] ?? null, 'codigo_ua' => $bien['codigo_ua'] ?? null, 'traspaso_activo' => null, 'expedientes' => []];
+        if (ArchivoDocumentalService::traspasoAbierto((string) ($transferRow['estado'] ?? '')) && empty($archiveIndex[$bienId]['traspaso_activo'])) {
+          $archiveIndex[$bienId]['traspaso_activo'] = [
+            'id_traspaso' => $transferId,
+            'origen_codigo' => $transferRow['unidad_origen_codigo'] ?? null,
+            'origen_nombre' => $transferRow['unidad_origen_nombre'] ?? null,
+            'destino_codigo' => $transferRow['unidad_destino_codigo'] ?? null,
+            'destino_nombre' => $transferRow['unidad_destino_nombre'] ?? null,
+          ];
+        }
+        $transferDocuments = array_values(array_filter($allTransferDocuments[$transferId] ?? [], static fn(array $doc): bool => !isset($evidenceDocumentIds[(int) ($doc['id_traspaso_documento'] ?? 0)]) && ArchivoDocumentalService::documentoPerteneceAlBien($doc, $bienId, $requiredTypes)));
         $documentsByType = [];
         foreach ($transferDocuments as $document) $documentsByType[(string) $document['tipo_documento']][] = $document;
         $archiveDocuments = [];
@@ -312,15 +336,56 @@ class documentosController extends InventoryController implements ControllerInte
     }
     foreach ($archiveIndex as $bienId => &$archiveBien) {
       usort($archiveBien['expedientes'], static fn(array $a, array $b): int => $b['id_traspaso'] <=> $a['id_traspaso']);
-      $archiveBien['has_vigente'] = isset($currentTransferByBien[(int) $bienId]);
-      $archiveBien['has_proceso'] = (bool) array_filter($archiveBien['expedientes'], static fn(array $expediente): bool => !in_array((string) ($expediente['estado'] ?? ''), ['COMPLETADO', 'CANCELADO'], true));
-      $archiveBien['has_historial'] = !empty($archiveBien['expedientes']);
+      $archiveBien['has_proceso'] = (bool) array_filter($archiveBien['expedientes'], static fn(array $expediente): bool => ArchivoDocumentalService::traspasoAbierto((string) ($expediente['estado'] ?? '')));
+      $archiveBien['has_vigente'] = !$archiveBien['has_proceso'];
+      $archiveBien['has_historial'] = (bool) array_filter($archiveBien['expedientes'], static fn(array $expediente): bool => !ArchivoDocumentalService::expedienteEsActual($expediente, (int) ($currentTransferByBien[(int) $bienId] ?? 0)));
+      $expedienteResumen = ArchivoDocumentalService::resumenExpedientes($archiveBien['expedientes'], (int) ($currentTransferByBien[(int) $bienId] ?? 0));
+      $archiveBien['expedientes_count'] = $expedienteResumen['total'];
+      $archiveBien['expedientes_actuales'] = $expedienteResumen['actuales'];
+      $archiveBien['expedientes_historicos'] = $expedienteResumen['historicos'];
+      $archiveBien['documentos_count'] = array_sum(array_map(static fn(array $expediente): int => array_sum(array_map(static fn(array $documento): int => count($documento['versiones'] ?? []), $expediente['documentos'] ?? [])), $archiveBien['expedientes']));
     }
     unset($archiveBien);
     // Conserva exactamente el orden y el límite entregados por la consulta
     // paginada, incluso cuando un bien aún no tiene documentos.
     foreach ($bienes as $bien) $archiveBienes[] = $archiveIndex[(int) $bien['id_bien']];
-    $this->renderInventory('index', ['archive_bienes' => $archiveBienes, 'archive_filters' => $archiveFilters, 'archive_pagination' => $archivePagination, 'archive_catalogs' => $archiveCatalogs, 'evidencias' => $evidencias, 'pending_evidencias' => $pendingEvidencias, 'pending_pagination' => $pendingPagination, 'pending_filter' => $pendingFilter, 'expedientes_traspaso' => $expedientesTraspaso, 'finalizacion_pendientes' => $finalizacionPendientes, 'cola_sin_evidencia' => $pendientesEvidencia, 'cola_pendientes' => $pendientesValidacion, 'cola_rechazados' => $rechazados, 'cola_validacion' => $oficiosPendientes, 'cola_total' => count($evidencias), 'oficios_rechazados' => $oficiosRechazados, 'can_download_documents' => $this->hasPermission('traspasos-descargar-documentos'), 'can_upload_documents' => $this->hasPermission('traspasos-subir-documento'), 'can_validate_evidence' => $this->hasPermission('traspasos-autorizar'), 'can_reject_evidence' => $this->hasPermission('traspasos-rechazar'), 'can_view_reports' => $canViewReports, 'report_type' => $reportType, 'requested_tab' => $requestedTab, 'reports_active' => $reportsActive, 'report_filters' => $reportFilters, 'report_summary' => $reportSummary, 'report_catalogs' => $reportCatalogs]);
+    // Referencia compacta para explicar por qué un bien apareció cuando la
+    // coincidencia provino del expediente, documento u oficio. La tabla sigue
+    // siendo siempre la de bienes y no se duplican resultados documentales.
+    $archiveSearchTerms = preg_split('/\s+/u', trim((string) ($archiveFilters['q'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
+    if ($archiveSearchTerms) {
+      $containsArchiveTerm = static function ($value, string $term): bool {
+        return $value !== null && $value !== '' && mb_stripos((string) $value, $term, 0, 'UTF-8') !== false;
+      };
+      $transferIdsByBien = [];
+      foreach ($transferBienRows as $transferBien) $transferIdsByBien[(int) $transferBien['id_bien']][] = (int) $transferBien['id_traspaso'];
+      $transferById = [];
+      foreach ($transferRows as $transferRow) $transferById[(int) $transferRow['id_traspaso']] = $transferRow;
+      $eventsByTransfer = [];
+      foreach ($eventRows as $event) $eventsByTransfer[(int) $event['id_traspaso']][] = $event;
+      foreach ($archiveBienes as &$archiveBien) {
+        $references = [];
+        foreach (array_unique($transferIdsByBien[(int) $archiveBien['id_bien']] ?? []) as $transferId) {
+          $transfer = $transferById[$transferId] ?? null;
+          foreach ($archiveSearchTerms as $term) {
+            if ($transfer && ($containsArchiveTerm($transfer['folio'] ?? null, $term) || $containsArchiveTerm($transfer['tipo'] ?? null, $term))) $references[] = 'Coincidencia: ' . ((string) ($transfer['folio'] ?? '') ?: 'expediente');
+            foreach ($allTransferDocuments[$transferId] ?? [] as $document) {
+              if ($containsArchiveTerm($document['nombre_original'] ?? null, $term) || $containsArchiveTerm($document['tipo_documento'] ?? null, $term)) {
+                $label = str_replace('_', ' ', (string) ($document['tipo_documento'] ?? 'documento'));
+                $references[] = 'Coincidencia: documento ' . $label;
+                break;
+              }
+            }
+            foreach ($eventsByTransfer[$transferId] ?? [] as $event) {
+              if ($containsArchiveTerm($event['metadatos'] ?? null, $term)) { $references[] = 'Coincidencia: oficio o evidencia'; break; }
+            }
+          }
+        }
+        $archiveBien['archive_match_reference'] = implode(' · ', array_slice(array_values(array_unique($references)), 0, 2));
+      }
+      unset($archiveBien);
+    }
+    $this->renderInventory('index', ['archive_bienes' => $archiveBienes, 'archive_filters' => $archiveFilters, 'archive_pagination' => $archivePagination, 'evidencias' => $evidencias, 'pending_evidencias' => $pendingEvidencias, 'pending_pagination' => $pendingPagination, 'pending_filter' => $pendingFilter, 'expedientes_traspaso' => $expedientesTraspaso, 'finalizacion_pendientes' => $finalizacionPendientes, 'cola_sin_evidencia' => $pendientesEvidencia, 'cola_pendientes' => $pendientesValidacion, 'cola_rechazados' => $rechazados, 'cola_validacion' => $oficiosPendientes, 'cola_total' => count($evidencias), 'oficios_rechazados' => $oficiosRechazados, 'can_download_documents' => $this->hasPermission('traspasos-descargar-documentos'), 'can_upload_documents' => $this->hasPermission('traspasos-subir-documento'), 'can_validate_evidence' => $this->hasPermission('traspasos-autorizar'), 'can_reject_evidence' => $this->hasPermission('traspasos-rechazar'), 'requested_tab' => $requestedTab]);
   }
 
   /** Detalle de consulta bajo demanda: no modifica documentos ni expedientes. */
@@ -367,14 +432,28 @@ class documentosController extends InventoryController implements ControllerInte
       $byTransfer = [];
       $evidenceIds = [];
       foreach ($evidenceByOrigin as $history) foreach ($history as $entry) $evidenceIds[(int) $entry['id']] = true;
-      foreach ($documents as $document) if (!isset($evidenceIds[(int) $document['id_traspaso_documento']])) $byTransfer[(int) $document['id_traspaso']][] = $document;
+      $archiveDocumentTypes = ArchivoDocumentalService::tiposDocumentosArchivo();
+      foreach ($documents as $document) {
+        if (!isset($evidenceIds[(int) $document['id_traspaso_documento']]) && ArchivoDocumentalService::documentoPerteneceAlBien($document, $id, $archiveDocumentTypes)) {
+          $byTransfer[(int) $document['id_traspaso']][] = $document;
+        }
+      }
       foreach ($transfers as &$transfer) {
         $items = $byTransfer[(int) $transfer['id_traspaso']] ?? [];
         $transfer['actual'] = (int) $transfer['id_traspaso'] === $currentTransfer;
-        $transfer['seccion_archivo'] = $transfer['actual'] ? 'VIGENTE' : (!in_array((string) ($transfer['estado'] ?? ''), ['COMPLETADO', 'CANCELADO'], true) ? 'PROCESO' : 'HISTORIAL');
+        $transfer['seccion_archivo'] = $transfer['actual'] ? 'VIGENTE' : (ArchivoDocumentalService::traspasoAbierto((string) ($transfer['estado'] ?? '')) ? 'PROCESO' : 'HISTORIAL');
         $transfer['documentos'] = [];
         foreach ($items as $document) {
           $document['evidencias'] = $evidenceByOrigin[(int) $document['id_traspaso_documento']] ?? [];
+          // La finalización del traspaso es la confirmación definitiva del
+          // expediente. Normaliza evidencias antiguas que quedaron sin evento
+          // de validación aunque el trámite ya esté COMPLETADO.
+          if ((string) ($transfer['estado'] ?? '') === 'COMPLETADO') {
+            foreach ($document['evidencias'] as &$evidence) {
+              if (($evidence['decision'] ?? '') === 'PENDIENTE' && empty($evidence['reemplazada'])) $evidence['decision'] = 'VALIDADA';
+            }
+            unset($evidence);
+          }
           $transfer['documentos'][] = $document;
         }
       }

@@ -12,20 +12,14 @@ class TraspasoModel extends Model
     $params = [];
     $search = trim((string)($f['q'] ?? ''));
     if ($search !== '') {
-      $where[] = "(t.folio LIKE :q_folio OR uo.nombre LIKE :q_origen_nombre OR uo.codigo_ua LIKE :q_origen_codigo OR ud.nombre LIKE :q_destino_nombre OR ud.codigo_ua LIKE :q_destino_codigo OR rd.csp LIKE :q_destino_csp OR CONCAT_WS(' ',rd.nombre,rd.apellido_paterno,NULLIF(rd.apellido_materno,'')) LIKE :q_destino_nombre_persona OR ro.csp LIKE :q_origen_csp OR CONCAT_WS(' ',ro.nombre,ro.apellido_paterno,NULLIF(ro.apellido_materno,'')) LIKE :q_origen_nombre_persona)";
+      $where[] = "(t.folio LIKE :q_folio OR CONCAT('TR-', t.id_traspaso) LIKE :q_folio_normalized OR uo.nombre LIKE :q_origen_nombre OR uo.codigo_ua LIKE :q_origen_codigo OR ud.nombre LIKE :q_destino_nombre OR ud.codigo_ua LIKE :q_destino_codigo OR rd.csp LIKE :q_destino_csp OR CONCAT_WS(' ',rd.nombre,rd.apellido_paterno,NULLIF(rd.apellido_materno,'')) LIKE :q_destino_nombre_persona OR ro.csp LIKE :q_origen_csp OR CONCAT_WS(' ',ro.nombre,ro.apellido_paterno,NULLIF(ro.apellido_materno,'')) LIKE :q_origen_nombre_persona)";
       $value = '%' . $search . '%';
-      foreach (['q_folio','q_origen_nombre','q_origen_codigo','q_destino_nombre','q_destino_codigo','q_destino_csp','q_destino_nombre_persona','q_origen_csp','q_origen_nombre_persona'] as $key) $params[$key] = $value;
+      foreach (['q_folio','q_folio_normalized','q_origen_nombre','q_origen_codigo','q_destino_nombre','q_destino_codigo','q_destino_csp','q_destino_nombre_persona','q_origen_csp','q_origen_nombre_persona'] as $key) $params[$key] = $value;
     }
     foreach (['folio' => 't.folio', 'tipo' => 't.tipo', 'estado' => 't.estado'] as $key => $col) {
       $value = trim((string) ($f[$key] ?? ''));
       if ($value !== '') { $where[] = $key === 'folio' ? "$col LIKE :filter_{$key}" : "$col = :filter_{$key}"; $params["filter_{$key}"] = $key === 'folio' ? '%' . $value . '%' : $value; }
     }
-    foreach (['unidad_origen' => ['uo.nombre','uo.codigo_ua'], 'unidad_destino' => ['ud.nombre','ud.codigo_ua']] as $key => $cols) {
-      $value = trim((string)($f[$key] ?? ''));
-      if ($value !== '') { $where[] = "($cols[0] LIKE :{$key}_nombre OR $cols[1] LIKE :{$key}_codigo)"; $params["{$key}_nombre"] = '%' . $value . '%'; $params["{$key}_codigo"] = '%' . $value . '%'; }
-    }
-    $receiver = trim((string)($f['resguardante_destino'] ?? ''));
-    if ($receiver !== '') { $where[] = "(rd.csp LIKE :resguardante_csp OR CONCAT_WS(' ',rd.nombre,rd.apellido_paterno,NULLIF(rd.apellido_materno,'')) LIKE :resguardante_nombre)"; $params['resguardante_csp'] = '%' . $receiver . '%'; $params['resguardante_nombre'] = '%' . $receiver . '%'; }
     foreach (['desde' => 'DATE(t.fecha_creacion) >=', 'hasta' => 'DATE(t.fecha_creacion) <='] as $key => $predicate) {
       $value = trim((string) ($f[$key] ?? ''));
       if ($value !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) { $where[] = "$predicate :filter_{$key}"; $params["filter_{$key}"] = $value; }
@@ -46,7 +40,7 @@ class TraspasoModel extends Model
   public static function listar(array $f = [], int $limite = 0, int $offset = 0): array
   {
     [$where, $params] = self::filtrosListado($f);
-    $ordenes = ['recientes' => 't.fecha_creacion DESC, t.id_traspaso DESC', 'antiguos' => 't.fecha_creacion ASC, t.id_traspaso ASC', 'folio_asc' => 't.folio ASC', 'folio_desc' => 't.folio DESC'];
+    $ordenes = ['recientes' => 't.fecha_creacion DESC, t.id_traspaso DESC', 'antiguos' => 't.fecha_creacion ASC, t.id_traspaso ASC'];
     $orden = $ordenes[(string)($f['sort'] ?? '')] ?? $ordenes['recientes'];
     $sql = "SELECT t.*, uo.nombre AS unidad_origen_nombre, uo.codigo_ua AS unidad_origen_codigo,
       ud.nombre AS unidad_destino_nombre, ud.codigo_ua AS unidad_destino_codigo,
@@ -60,6 +54,19 @@ class TraspasoModel extends Model
       " GROUP BY t.id_traspaso ORDER BY {$orden}";
     if ($limite > 0) $sql .= ' LIMIT ' . max(1, $limite) . ' OFFSET ' . max(0, $offset);
     return parent::query($sql, $params) ?: [];
+  }
+
+  /** Recupera en una sola consulta los bienes históricos de los expedientes visibles. */
+  public static function bienesParaTraspasos(array $traspasos): array
+  {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $traspasos), static fn(int $id): bool => $id > 0)));
+    if (!$ids) return [];
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $statement = parent::connect(true)->prepare("SELECT tb.id_traspaso,tb.id_bien,tb.id_traspaso_bien,b.nombre_bien,b.clave_interna,b.numero_inventario,b.numero_serie FROM traspaso_bien tb JOIN bien b ON b.id_bien=tb.id_bien WHERE tb.id_traspaso IN ($placeholders) ORDER BY tb.id_traspaso,tb.id_traspaso_bien");
+    $statement->execute($ids);
+    $grouped = [];
+    foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) $grouped[(int) $row['id_traspaso']][] = $row;
+    return $grouped;
   }
 
   public static function contar(array $f = []): int
@@ -329,7 +336,7 @@ class TraspasoModel extends Model
         ];
         $location = isset($datos['ubicaciones'][$bien['id_bien']]) && $datos['ubicaciones'][$bien['id_bien']] !== '' ? (int)$datos['ubicaciones'][$bien['id_bien']] : null;
         if ($location) {
-          $valid = $pdo->prepare('SELECT id_ubicacion FROM ubicacion WHERE id_ubicacion=?'); $valid->execute([$location]);
+          $valid = $pdo->prepare('SELECT id_ubicacion FROM ubicacion WHERE id_ubicacion=? AND activo=1 AND municipio_activo=1'); $valid->execute([$location]);
           if (!$valid->fetchColumn()) throw new RuntimeException('La ubicación seleccionada no existe.');
         }
         $bienId = (int)$bien['id_bien'];
@@ -376,11 +383,12 @@ class TraspasoModel extends Model
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 
-  /** Persiste los dos campos editables de la baja sin alterar los datos fuente. */
+  /** Persiste los campos documentales editables de la baja sin alterar los datos fuente. */
   public static function actualizarCamposBaja(int $id,int $documentoId,array $campos,int $usuarioId):void
   {
-    $ccp=str_replace(["\r\n","\r"],"\n",trim((string)($campos['ccp']??'')));$observaciones=str_replace(["\r\n","\r"],"\n",trim((string)($campos['observaciones']??'')));
+    $ccp=str_replace(["\r\n","\r"],"\n",trim((string)($campos['ccp']??'')));$perfil=trim((string)($campos['perfil']??''));$observaciones=str_replace(["\r\n","\r"],"\n",trim((string)($campos['observaciones']??'')));
     if(mb_strlen($ccp,'UTF-8')>500)throw new InvalidArgumentException('El campo C. c. p. no puede exceder 500 caracteres.');
+    if(mb_strlen($perfil,'UTF-8')>150)throw new InvalidArgumentException('El campo Perfil no puede exceder 150 caracteres.');
     if(mb_strlen($observaciones,'UTF-8')>2000)throw new InvalidArgumentException('El campo Observaciones no puede exceder 2000 caracteres.');
     $pdo=parent::connect(true);if($pdo->inTransaction())$pdo->commit();$pdo->beginTransaction();
     try{
@@ -392,11 +400,11 @@ class TraspasoModel extends Model
       if(!$item||empty($item['id_resguardante_origen']))throw new RuntimeException('El bien no requiere una baja de resguardante.');
       if(self::documentoVigenteEditable($pdo,$id,$bienId,'BAJA_RESGUARDANTE',self::documentoMinimoVigente($pdo,$id))!==$documentoId)throw new RuntimeException('La baja seleccionada ya no es la versión vigente. Actualiza el expediente.');
       if(self::evidenciaVigenteValidada($pdo,$id,$documentoId))throw new RuntimeException('La evidencia vigente ya fue validada. No se pueden modificar los datos de esta baja.');
-      $s=$pdo->prepare("SELECT metadatos FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='EDICION_CCP_BAJA' ORDER BY id_traspaso_evento DESC");$s->execute([$id]);$anteriores=['ccp'=>'','observaciones'=>null];
-      foreach($s->fetchAll(PDO::FETCH_COLUMN) as $json){$meta=json_decode((string)$json,true)?:[];if((int)($meta['bien']??0)===$bienId){$anteriores['ccp']=str_replace(["\r\n","\r"],"\n",(string)($meta['ccp']??''));if(array_key_exists('observaciones',$meta))$anteriores['observaciones']=str_replace(["\r\n","\r"],"\n",(string)$meta['observaciones']);break;}}
-      if($anteriores['ccp']===$ccp&&$anteriores['observaciones']===$observaciones){$pdo->commit();return;}
-      self::eventoEn($pdo,$id,$usuarioId,'EDICION_CCP_BAJA',$transfer['estado'],$transfer['estado'],null,['bien'=>$bienId,'documento_baja'=>$documentoId,'ccp'=>$ccp,'observaciones'=>$observaciones]);
-      self::audit($pdo,'UPDATE_DOCUMENT_DATA','traspaso_documento',$documentoId,$usuarioId,'traspaso-'.$id.'-doc-'.$documentoId,$anteriores,['ccp'=>$ccp,'observaciones'=>$observaciones,'id_traspaso'=>$id,'id_bien'=>$bienId,'tipo_documento'=>'BAJA_RESGUARDANTE'],'Se editaron datos de la Baja de resguardante.');$pdo->commit();
+       $s=$pdo->prepare("SELECT metadatos FROM traspaso_evento WHERE id_traspaso=? AND tipo_evento='EDICION_CCP_BAJA' ORDER BY id_traspaso_evento DESC");$s->execute([$id]);$anteriores=['ccp'=>'','perfil'=>'','observaciones'=>null];
+       foreach($s->fetchAll(PDO::FETCH_COLUMN) as $json){$meta=json_decode((string)$json,true)?:[];if((int)($meta['bien']??0)===$bienId){$anteriores['ccp']=str_replace(["\r\n","\r"],"\n",(string)($meta['ccp']??''));$anteriores['perfil']=trim((string)($meta['perfil']??''));if(array_key_exists('observaciones',$meta))$anteriores['observaciones']=str_replace(["\r\n","\r"],"\n",(string)$meta['observaciones']);break;}}
+       if($anteriores['ccp']===$ccp&&$anteriores['perfil']===$perfil&&$anteriores['observaciones']===$observaciones){$pdo->commit();return;}
+       self::eventoEn($pdo,$id,$usuarioId,'EDICION_CCP_BAJA',$transfer['estado'],$transfer['estado'],null,['bien'=>$bienId,'documento_baja'=>$documentoId,'ccp'=>$ccp,'perfil'=>$perfil,'observaciones'=>$observaciones]);
+       self::audit($pdo,'UPDATE_DOCUMENT_DATA','traspaso_documento',$documentoId,$usuarioId,'traspaso-'.$id.'-doc-'.$documentoId,$anteriores,['ccp'=>$ccp,'perfil'=>$perfil,'observaciones'=>$observaciones,'id_traspaso'=>$id,'id_bien'=>$bienId,'tipo_documento'=>'BAJA_RESGUARDANTE'],'Se editaron datos de la Baja de resguardante.');$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
   }
 

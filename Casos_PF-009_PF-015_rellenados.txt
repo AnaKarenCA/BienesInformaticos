@@ -1,0 +1,163 @@
+BORRADOR PRELLENADO — CASOS PF-009 A PF-015
+Fecha de elaboración: 17/11/2026
+Nota: “Pendiente” indica que falta ejecutar la acción en la interfaz y capturar evidencia. No se marca como aprobado sin una ejecución manual.
+
+Caso de Prueba. PF-009
+Nombre del proyecto: Sistema de Identificación y Gestión Interna de Bienes Informáticos
+ID requisito: RF-009
+Prioridad: Alta
+Nombre del módulo: Catálogos
+Descripción: Verificar que el sistema permita registrar, consultar y modificar unidades administrativas.
+Fecha de prueba: Pendiente de ejecución
+Autor de prueba a cargo: Pendiente de asignar
+Pre-condición: Administrador autenticado con permisos para administrar catálogos.
+Post-condición: La unidad administrativa queda registrada y sus datos modificados se conservan.
+Consideraciones: Utilizar una unidad de prueba y respetar la estructura administrativa autorizada.
+Versión del caso de prueba: 1.0
+Propósito: Comprobar la gestión de unidades administrativas.
+
+No. | Acciones | Entradas | R. esperado | R. real / evidencia disponible | Estado | Observación
+01 | Abrir el catálogo de unidades administrativas. | Ruta del catálogo | Se muestra el listado de unidades. | Pendiente de ejecución manual. El módulo de catálogos contempla la vista de unidades administrativas. | Pendiente | Capturar evidencia del listado.
+02 | Seleccionar Agregar unidad administrativa. | Acción de alta | Se muestra el formulario correspondiente. | Pendiente de ejecución manual. La alta está condicionada al permiso catalogos-crear. | Pendiente | Verificar permisos y formulario.
+03 | Capturar los datos de la unidad. | Código, nombre, tipo y unidad padre | El sistema permite ingresar los datos requeridos. | Pendiente de ejecución manual. El modelo valida nombre, tipo administrativo, código y unidad padre existentes. | Pendiente | Usar datos de prueba autorizados.
+04 | Guardar la unidad. | Datos válidos | La unidad se registra y aparece en el catálogo. | Pendiente de ejecución manual. La implementación registra la unidad con estado activo cuando corresponde. | Pendiente | Confirmar persistencia en el listado.
+05 | Consultar la unidad registrada. | Nombre o código | El sistema muestra los datos de la unidad. | Pendiente de ejecución manual. La consulta debe devolver la unidad por sus datos registrados. | Pendiente | Capturar pantalla del registro.
+06 | Modificar un dato permitido. | Nuevo nombre o relación autorizada | El cambio se guarda y se muestra correctamente. | Pendiente de ejecución manual. La edición conserva el identificador y valida la relación jerárquica. | Pendiente | Confirmar que no se genere un duplicado.
+
+
+Caso de Prueba. PF-010
+Nombre del proyecto: Sistema de Identificación y Gestión Interna de Bienes Informáticos
+ID requisito: RF-010
+Prioridad: Alta
+Nombre del módulo: Catálogos
+Descripción: Verificar que el sistema permita establecer relaciones jerárquicas entre unidades administrativas.
+Fecha de prueba: Pendiente de ejecución
+Autor de prueba a cargo: Pendiente de asignar
+Pre-condición: Existen unidades administrativas registradas y el usuario tiene permisos de administración.
+Post-condición: La unidad hija queda relacionada con la unidad padre y la relación puede consultarse.
+Consideraciones: Utilizar unidades de prueba y evitar modificar la estructura institucional real.
+Versión del caso de prueba: 1.0
+Propósito: Comprobar la creación y consulta de relaciones jerárquicas entre unidades.
+
+No. | Acciones | Entradas | R. esperado | R. real / evidencia disponible | Estado | Observación
+01 | Abrir el catálogo de unidades administrativas. | Ruta del catálogo | Se muestra la estructura disponible. | Pendiente de ejecución manual. La vista de unidades debe mostrar las relaciones disponibles. | Pendiente | Capturar la estructura inicial.
+02 | Seleccionar una unidad padre. | Unidad: [Nombre] | El sistema permite seleccionar la unidad superior. | Pendiente de ejecución manual. El modelo valida que la unidad padre exista y esté activa. | Pendiente | Usar una unidad padre de prueba.
+03 | Registrar una unidad hija. | Nombre, código y unidad padre | La unidad hija queda vinculada a la unidad padre. | Pendiente de ejecución manual. El registro conserva el identificador de la unidad padre. | Pendiente | Confirmar la relación en la consulta.
+04 | Consultar la jerarquía. | Unidad registrada | Se muestra correctamente la relación padre-hija. | Pendiente de ejecución manual. La relación se obtiene mediante el campo id_padre. | Pendiente | Capturar pantalla de la jerarquía.
+05 | Editar la relación, si está permitido. | Nueva unidad padre | El cambio se guarda sin romper la estructura. | Pendiente de ejecución manual. Se bloquean ciclos, auto-parentesco y padres inactivos. | Pendiente | Probar una relación válida y una inválida.
+06 | Consultar una unidad relacionada con un bien. | Bien de prueba | El sistema conserva la unidad administrativa correcta. | Pendiente de ejecución manual. Debe verificarse el dato desde el bien y desde el catálogo. | Pendiente | No usar información institucional real.
+
+
+Caso de Prueba. PF-011
+Nombre del proyecto: Sistema de Identificación y Gestión Interna de Bienes Informáticos
+ID requisito: RF-011
+Prioridad: Media
+Nombre del módulo: Catálogos
+Descripción: Verificar que el sistema permita activar o desactivar unidades administrativas conservando sus relaciones históricas.
+Fecha de prueba: Pendiente de ejecución
+Autor de prueba a cargo: Pendiente de asignar
+Pre-condición: Existe una unidad administrativa con relaciones históricas o bienes asociados.
+Post-condición: La unidad queda inactiva para nuevas operaciones, pero sus relaciones históricas permanecen disponibles.
+Consideraciones: No eliminar registros; la prueba debe realizarse mediante desactivación lógica.
+Versión del caso de prueba: 1.0
+Propósito: Comprobar que la desactivación de una unidad no elimine información histórica.
+
+No. | Acciones | Entradas | R. esperado | R. real / evidencia disponible | Estado | Observación
+01 | Consultar una unidad con historial. | Unidad: [Nombre] | Se muestran sus datos y relaciones existentes. | Pendiente de ejecución manual. La desactivación prevista es lógica y conserva el registro. | Pendiente | Identificar el registro histórico antes de cambiar el estado.
+02 | Desactivar la unidad. | Acción Desactivar | El sistema solicita confirmación y cambia el estado. | Pendiente de ejecución manual. El cambio de estado se realiza en transacción y se verifica después del UPDATE. | Pendiente | Confirmar el estado inactivo.
+03 | Intentar usarla en un nuevo registro. | Alta de bien o unidad relacionada | El sistema impide seleccionar la unidad inactiva cuando corresponda. | Pendiente de ejecución manual. Las relaciones nuevas deben rechazar unidades inactivas. | Pendiente | Registrar el mensaje mostrado.
+04 | Consultar el historial relacionado. | Bien o movimiento anterior | Las relaciones históricas continúan visibles. | Pendiente de ejecución manual. El registro no se elimina al desactivarlo. | Pendiente | Capturar evidencia del historial.
+05 | Reactivar la unidad. | Acción Activar | El sistema cambia nuevamente el estado a activo. | Pendiente de ejecución manual. La activación alterna el estado y verifica el valor persistido. | Pendiente | Confirmar que no se modifique el historial.
+06 | Consultar la unidad reactivada. | Unidad de prueba | La unidad vuelve a estar disponible conforme a sus permisos. | Pendiente de ejecución manual. Debe reaparecer en operaciones permitidas. | Pendiente | Verificar disponibilidad.
+
+
+Caso de Prueba. PF-012
+Nombre del proyecto: Sistema de Identificación y Gestión Interna de Bienes Informáticos
+ID requisito: RF-012
+Prioridad: Alta
+Nombre del módulo: Catálogos
+Descripción: Verificar que el sistema permita consultar los registros de los catálogos utilizados en la gestión de bienes.
+Fecha de prueba: Pendiente de ejecución
+Autor de prueba a cargo: Pendiente de asignar
+Pre-condición: Usuario autenticado con permiso de consulta y catálogos con registros disponibles.
+Post-condición: Los registros de los catálogos pueden consultarse correctamente.
+Consideraciones: Revisar catálogos de clasificación, marcas, modelos, materiales, colores, estados, ubicaciones y unidades.
+Versión del caso de prueba: 1.0
+Propósito: Comprobar la disponibilidad y consulta de los catálogos institucionales.
+
+No. | Acciones | Entradas | R. esperado | R. real / evidencia disponible | Estado | Observación
+01 | Abrir el módulo de catálogos. | Ruta del módulo | Se muestran las opciones de consulta. | Pendiente de ejecución manual. El controlador expone las vistas de los catálogos institucionales. | Pendiente | Capturar el menú disponible.
+02 | Seleccionar un catálogo. | Catálogo: [Nombre] | Se muestra su listado de registros. | Pendiente de ejecución manual. La consulta debe cargar el listado correspondiente al tipo seleccionado. | Pendiente | Repetir con los catálogos indicados.
+03 | Consultar registros activos. | Filtro o listado general | Se muestran los registros activos correctamente. | Pendiente de ejecución manual. El modelo distingue registros activos e inactivos. | Pendiente | Verificar el filtro de estado.
+04 | Consultar un registro específico. | Nombre o búsqueda | El sistema muestra la información correspondiente. | Pendiente de ejecución manual. La búsqueda debe devolver el registro solicitado. | Pendiente | Capturar resultado de búsqueda.
+05 | Revisar el estado del registro. | Registro activo o inactivo | El estado se identifica correctamente. | Pendiente de ejecución manual. La interfaz debe reflejar el campo activo del registro. | Pendiente | Confirmar la etiqueta visual.
+06 | Repetir la consulta en otro catálogo. | Segundo catálogo | El comportamiento es consistente. | Pendiente de ejecución manual. La lógica de consulta es común para los catálogos soportados. | Pendiente | Registrar cualquier diferencia.
+
+
+Caso de Prueba. PF-013
+Nombre del proyecto: Sistema de Identificación y Gestión Interna de Bienes Informáticos
+ID requisito: RF-013
+Prioridad: Alta
+Nombre del módulo: Catálogos
+Descripción: Verificar que el sistema permita registrar elementos en catálogos validando datos obligatorios y restricciones.
+Fecha de prueba: Pendiente de ejecución
+Autor de prueba a cargo: Pendiente de asignar
+Pre-condición: Usuario autorizado para registrar elementos de catálogo.
+Post-condición: Los datos válidos se guardan y los inválidos son rechazados.
+Consideraciones: Probar campos vacíos, duplicados, longitud máxima y relaciones inválidas.
+Versión del caso de prueba: 1.0
+Propósito: Comprobar las validaciones durante el registro de elementos de catálogo.
+
+No. | Acciones | Entradas | R. esperado | R. real / evidencia disponible | Estado | Observación
+01 | Abrir un catálogo y seleccionar Agregar. | Catálogo: [Nombre] | Se muestra el formulario de registro. | Pendiente de ejecución manual. Las altas están protegidas por el permiso catalogos-crear. | Pendiente | Verificar acceso con usuario autorizado.
+02 | Capturar datos válidos. | Nombre y relaciones requeridas | El sistema acepta la información. | Pendiente de ejecución manual. El modelo normaliza espacios y valida relaciones existentes y activas. | Pendiente | Usar datos nuevos de prueba.
+03 | Guardar el registro válido. | Datos completos | El elemento se registra correctamente. | Pendiente de ejecución manual. El registro válido se guarda con estado activo cuando aplica. | Pendiente | Confirmar en el listado.
+04 | Intentar guardar campos obligatorios vacíos. | Datos incompletos | El sistema muestra validaciones y no guarda. | Pendiente de ejecución manual. Se validan nombre, municipio/localidad o tipo según el catálogo. | Pendiente | Registrar el mensaje de validación.
+05 | Intentar registrar un duplicado o relación inválida. | Nombre duplicado o ID inexistente | El sistema rechaza la operación con mensaje controlado. | Pendiente de ejecución manual. El modelo detecta duplicados y relaciones inexistentes, inválidas o inactivas. | Pendiente | Probar ambos escenarios.
+06 | Consultar el resultado. | Registro válido | Sólo el registro válido aparece en el catálogo. | Pendiente de ejecución manual. El registro rechazado no debe quedar persistido. | Pendiente | Confirmar ausencia del inválido.
+
+
+Caso de Prueba. PF-014
+Nombre del proyecto: Sistema de Identificación y Gestión Interna de Bienes Informáticos
+ID requisito: RF-014
+Prioridad: Alta
+Nombre del módulo: Catálogos
+Descripción: Verificar que el sistema permita modificar datos de elementos existentes en catálogos.
+Fecha de prueba: Pendiente de ejecución
+Autor de prueba a cargo: Pendiente de asignar
+Pre-condición: Existe un elemento de catálogo y el usuario tiene permiso de edición.
+Post-condición: El elemento conserva su identificador y muestra los datos modificados.
+Consideraciones: No modificar registros institucionales sin autorización.
+Versión del caso de prueba: 1.0
+Propósito: Comprobar la edición de elementos de catálogo.
+
+No. | Acciones | Entradas | R. esperado | R. real / evidencia disponible | Estado | Observación
+01 | Abrir el catálogo correspondiente. | Catálogo: [Nombre] | Se muestra el listado de elementos. | Pendiente de ejecución manual. El módulo debe mostrar el catálogo seleccionado. | Pendiente | Capturar listado inicial.
+02 | Seleccionar un elemento existente. | Registro: [Nombre] | Se habilita la opción de edición. | Pendiente de ejecución manual. La edición requiere el permiso catalogos-actualizar. | Pendiente | Verificar permiso.
+03 | Modificar un dato permitido. | Nuevo nombre o relación | El sistema permite capturar el cambio. | Pendiente de ejecución manual. El modelo conserva la validación de campos y relaciones durante la edición. | Pendiente | No cambiar identificadores.
+04 | Guardar los cambios. | Datos modificados | El sistema confirma la actualización. | Pendiente de ejecución manual. La actualización se realiza sobre el registro existente. | Pendiente | Registrar confirmación.
+05 | Consultar nuevamente el elemento. | Nombre actualizado | El cambio se muestra en el catálogo. | Pendiente de ejecución manual. La consulta debe reflejar el valor actualizado. | Pendiente | Capturar evidencia posterior.
+06 | Verificar que no se creó un duplicado. | Identificador original | El elemento conserva el mismo registro. | Pendiente de ejecución manual. El método de guardado usa el identificador original para actualizar. | Pendiente | Comparar el ID antes y después.
+
+
+Caso de Prueba. PF-015
+Nombre del proyecto: Sistema de Identificación y Gestión Interna de Bienes Informáticos
+ID requisito: RF-015
+Prioridad: Media
+Nombre del módulo: Catálogos
+Descripción: Verificar que el sistema permita activar o desactivar elementos de catálogos respetando restricciones de uso.
+Fecha de prueba: Pendiente de ejecución
+Autor de prueba a cargo: Pendiente de asignar
+Pre-condición: Existe un elemento de catálogo activo y otro relacionado con un bien o registro histórico.
+Post-condición: El estado del elemento cambia sin romper relaciones existentes.
+Consideraciones: Probar tanto elementos utilizados como no utilizados.
+Versión del caso de prueba: 1.0
+Propósito: Comprobar la gestión de estados de los elementos de catálogo.
+
+No. | Acciones | Entradas | R. esperado | R. real / evidencia disponible | Estado | Observación
+01 | Abrir el catálogo. | Catálogo: [Nombre] | Se muestran los elementos y sus estados. | Pendiente de ejecución manual. El catálogo debe mostrar el estado activo/inactivo. | Pendiente | Capturar estado inicial.
+02 | Desactivar un elemento no utilizado. | Elemento de prueba | El sistema permite desactivarlo. | Pendiente de ejecución manual. El cambio de estado se valida dentro de una transacción. | Pendiente | Confirmar persistencia.
+03 | Intentar usar el elemento inactivo en un alta. | Nuevo bien o registro | El elemento no aparece disponible para nuevas operaciones. | Pendiente de ejecución manual. Las relaciones nuevas deben exigir un elemento activo. | Pendiente | Registrar comportamiento del selector.
+04 | Intentar desactivar un elemento utilizado. | Elemento relacionado | El sistema aplica la restricción correspondiente. | Pendiente de ejecución manual. El modelo valida bienes activos y dependencias antes de desactivar. | Pendiente | Registrar el mensaje y la restricción aplicada.
+05 | Reactivar un elemento permitido. | Acción Activar | El elemento vuelve a estar disponible. | Pendiente de ejecución manual. La reactivación verifica las relaciones superiores cuando aplica. | Pendiente | Confirmar disponibilidad.
+06 | Consultar relaciones históricas. | Registro relacionado | La información histórica permanece intacta. | Pendiente de ejecución manual. La lógica usa desactivación lógica y no elimina el registro. | Pendiente | Capturar evidencia histórica.

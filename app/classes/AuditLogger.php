@@ -12,7 +12,7 @@ class AuditLogger
   private static array $macSchemaAvailability = [];
   private const RESULTADOS = ['SUCCESS', 'FAILED', 'DENIED'];
   private const ACCIONES = [
-    'LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'LOGIN_SESSION_CONFLICT', 'LOGIN_REPLACED', 'LOGIN_CANCELLED', 'SESSION_REVOKED', 'SESSION_REJECTED', 'INSERT', 'UPDATE', 'ACTIVATE', 'DEACTIVATE',
+    'LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'LOGIN_SESSION_CONFLICT', 'LOGIN_REPLACED', 'LOGIN_CANCELLED', 'SESSION_REVOKED', 'SESSION_REJECTED', 'PROFILE_SECURITY_FAILED', 'INSERT', 'UPDATE', 'ACTIVATE', 'DEACTIVATE',
     'CREATE_TRANSFER', 'SUBMIT_FOR_REVIEW', 'APPROVE', 'REQUEST_CHANGES', 'RESUBMIT',
     'REJECT', 'COMPLETE', 'UPLOAD', 'REPLACE', 'VALIDATE', 'REJECT_EVIDENCE',
     'CHANGE_PERMISSION',
@@ -39,7 +39,7 @@ class AuditLogger
   public static function filterActions(): array
   {
     return [
-      'LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'LOGIN_SESSION_CONFLICT', 'LOGIN_REPLACED', 'LOGIN_CANCELLED', 'SESSION_REVOKED', 'SESSION_REJECTED',
+      'LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'LOGIN_SESSION_CONFLICT', 'LOGIN_REPLACED', 'LOGIN_CANCELLED', 'SESSION_REVOKED', 'SESSION_REJECTED', 'PROFILE_SECURITY_FAILED',
       'INSERT', 'UPDATE', 'ACTIVATE', 'DEACTIVATE',
       'CHANGE_PERMISSION',
       'CREATE_ASSET', 'UPDATE_ASSET', 'CHANGE_ASSET_LOCATION',
@@ -166,7 +166,7 @@ class AuditLogger
   public static function label(string $accion): string
   {
     return [
-      'LOGIN' => 'Inicio de sesión', 'LOGOUT' => 'Cierre de sesión', 'LOGIN_FAILED' => 'Intento de acceso fallido',
+      'LOGIN' => 'Inicio de sesión', 'LOGOUT' => 'Cierre de sesión', 'LOGIN_FAILED' => 'Intento de acceso fallido', 'PROFILE_SECURITY_FAILED' => 'Intento sensible de perfil fallido',
       'INSERT' => 'Creación', 'UPDATE' => 'Actualización', 'ACTIVATE' => 'Activación', 'DEACTIVATE' => 'Desactivación',
       'CREATE_TRANSFER' => 'Creación de traspaso', 'SUBMIT_FOR_REVIEW' => 'Envío a validación', 'APPROVE' => 'Aprobación',
       'REQUEST_CHANGES' => 'Solicitud de cambios', 'RESUBMIT' => 'Reenvío', 'REJECT' => 'Rechazo de oficio', 'COMPLETE' => 'Finalización',

@@ -51,7 +51,11 @@ $(document).ready(function () {
 
     var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
     var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-      return new bootstrap.Tooltip(tooltipTriggerEl)
+      return new bootstrap.Tooltip(tooltipTriggerEl, {
+        trigger: tooltipTriggerEl.matches('[data-bi-context-help], .bi-identify-help, .transfer-help, .transfer-state-help') ? 'hover focus click' : 'hover focus',
+        container: 'body',
+        boundary: 'viewport'
+      })
     });
   }
 

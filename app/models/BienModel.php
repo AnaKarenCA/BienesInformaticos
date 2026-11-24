@@ -4,12 +4,12 @@ class BienModel extends Model
 {
   private const SELECT = "SELECT b.*, ua.codigo_ua, ua.codigo_ua AS unidad_codigo_ua, ua.nombre AS unidad_nombre, m.nombre AS marca_nombre,
     mo.nombre AS modelo_nombre, eu.nombre AS estado_nombre, ae.nombre AS activo_especifico_nombre,
-    COALESCE(mt.nombre, b.material) AS material_nombre, COALESCE(cl.nombre, b.color) AS color_nombre,
+    mt.nombre AS material_nombre, cl.nombre AS color_nombre,
     ga.id_grupo_activo AS id_grupo_activo, ga.nombre AS grupo_nombre,
     ag.id_activo_generico AS id_activo_generico, ag.nombre AS activo_generico_nombre,
     r.csp AS resguardante_csp,
     CONCAT_WS(' ', r.nombre, r.apellido_paterno, NULLIF(r.apellido_materno, '')) AS resguardante_nombre,
-    ub.municipio, ub.localidad, ub.ubicacion_fisica, COALESCE(rg.fecha_asignacion, b.fecha_asignacion) AS fecha_asignacion_actual,
+    ub.municipio, ub.localidad, ub.ubicacion_fisica, rg.fecha_asignacion AS fecha_asignacion_actual,
     cb.codigo AS codigo_qr, rg.id_resguardante, r.id_unidad AS resguardante_id_unidad,
     uar.codigo_ua AS resguardante_codigo_ua, uar.nombre AS resguardante_unidad_nombre
     FROM bien b
@@ -86,6 +86,25 @@ class BienModel extends Model
           $condiciones[] = $columna . ' LIKE :' . $parametro;
           $params[$parametro] = '%' . $termino . '%';
         }
+        if (!empty($filtros['archivo_unificado'])) {
+          // La búsqueda del Archivo es única: además de los datos del bien,
+          // incluye el folio/tipo del expediente y los documentos relacionados.
+          $folioParametro = 'q_' . $terminoIndice . '_traspaso_folio';
+          $tipoTraspasoParametro = 'q_' . $terminoIndice . '_traspaso_tipo';
+          $condiciones[] = "EXISTS (SELECT 1 FROM traspaso_bien tb_search JOIN traspaso t_search ON t_search.id_traspaso = tb_search.id_traspaso WHERE tb_search.id_bien = b.id_bien AND (t_search.folio LIKE :{$folioParametro} OR t_search.tipo LIKE :{$tipoTraspasoParametro}))";
+          $params[$folioParametro] = '%' . $termino . '%';
+          $params[$tipoTraspasoParametro] = '%' . $termino . '%';
+
+          $documentoNombreParametro = 'q_' . $terminoIndice . '_documento_nombre';
+          $documentoTipoParametro = 'q_' . $terminoIndice . '_documento_tipo';
+          $condiciones[] = "EXISTS (SELECT 1 FROM traspaso_bien tb_documento_search JOIN traspaso_documento d_search ON d_search.id_traspaso = tb_documento_search.id_traspaso WHERE tb_documento_search.id_bien = b.id_bien AND (d_search.id_bien = b.id_bien OR d_search.tipo_documento = 'OFICIO_AUTORIZACION') AND (d_search.nombre_original LIKE :{$documentoNombreParametro} OR d_search.tipo_documento LIKE :{$documentoTipoParametro}))";
+          $params[$documentoNombreParametro] = '%' . $termino . '%';
+          $params[$documentoTipoParametro] = '%' . $termino . '%';
+
+          $eventoParametro = 'q_' . $terminoIndice . '_evento';
+          $condiciones[] = "EXISTS (SELECT 1 FROM traspaso_bien tb_evento_search JOIN traspaso_evento e_search ON e_search.id_traspaso = tb_evento_search.id_traspaso WHERE tb_evento_search.id_bien = b.id_bien AND e_search.metadatos LIKE :{$eventoParametro})";
+          $params[$eventoParametro] = '%' . $termino . '%';
+        }
         $gruposBusqueda[] = '(' . implode(' OR ', $condiciones) . ')';
       }
       if ($gruposBusqueda) $sql .= ' AND (' . implode(' AND ', $gruposBusqueda) . ')';
@@ -111,18 +130,22 @@ class BienModel extends Model
     if ($situaciones) {
       $situacionSql = [];
       if (in_array('VIGENTE', $situaciones, true)) {
-        $situacionSql[] = 'EXISTS (SELECT 1 FROM resguardo r_documental WHERE r_documental.id_bien = b.id_bien AND r_documental.activo = 1)';
+        $situacionSql[] = 'NOT EXISTS (SELECT 1 FROM traspaso_bien tb_documental_vigente JOIN traspaso t_documental_vigente ON t_documental_vigente.id_traspaso = tb_documental_vigente.id_traspaso WHERE tb_documental_vigente.id_bien = b.id_bien AND t_documental_vigente.estado NOT IN (' . ArchivoDocumentalService::estadosCerradosSql() . '))';
       }
       if (in_array('PROCESO', $situaciones, true)) {
-        $situacionSql[] = "EXISTS (SELECT 1 FROM traspaso_bien tb_documental JOIN traspaso t_documental ON t_documental.id_traspaso = tb_documental.id_traspaso WHERE tb_documental.id_bien = b.id_bien AND t_documental.estado NOT IN ('COMPLETADO','CANCELADO'))";
+        $situacionSql[] = 'EXISTS (SELECT 1 FROM traspaso_bien tb_documental JOIN traspaso t_documental ON t_documental.id_traspaso = tb_documental.id_traspaso WHERE tb_documental.id_bien = b.id_bien AND t_documental.estado NOT IN (' . ArchivoDocumentalService::estadosCerradosSql() . '))';
       }
       if (in_array('HISTORIAL', $situaciones, true)) {
-        $situacionSql[] = 'EXISTS (SELECT 1 FROM traspaso_bien tb_historico WHERE tb_historico.id_bien = b.id_bien)';
+        $situacionSql[] = 'EXISTS (SELECT 1 FROM traspaso_bien tb_historico JOIN traspaso t_historico ON t_historico.id_traspaso = tb_historico.id_traspaso WHERE tb_historico.id_bien = b.id_bien AND t_historico.estado IN (' . ArchivoDocumentalService::estadosCerradosSql() . ') AND NOT EXISTS (SELECT 1 FROM resguardo r_historico_actual JOIN traspaso_bien tb_historico_actual ON tb_historico_actual.id_resguardo_destino = r_historico_actual.id_resguardo AND tb_historico_actual.id_bien = r_historico_actual.id_bien WHERE r_historico_actual.id_bien = b.id_bien AND r_historico_actual.activo = 1 AND tb_historico_actual.id_traspaso = t_historico.id_traspaso))';
       }
       if ($situacionSql) $sql .= ' AND (' . implode(' OR ', $situacionSql) . ')';
     }
     if ($total !== null) {
-      $conteo = parent::query('SELECT COUNT(DISTINCT id_bien) AS total FROM (' . $sql . ') AS bienes_paginados', $params) ?: [];
+      // Contar sobre el mismo FROM/WHERE, sin envolver el SELECT completo en
+      // una subconsulta. Esto evita que los alias y columnas de la consulta de
+      // listado alteren el conteo que alimenta la paginación.
+      $countSql = preg_replace('/\ASELECT\b.*?\bFROM\b/s', 'SELECT COUNT(DISTINCT b.id_bien) AS total FROM', $sql, 1);
+      $conteo = $countSql ? (parent::query($countSql, $params) ?: []) : [];
       $total = (int) ($conteo[0]['total'] ?? 0);
     }
     $sortColumns = [
@@ -170,7 +193,7 @@ class BienModel extends Model
     $bien['movimientos'] = parent::query('SELECT * FROM movimiento_bien WHERE id_bien = :id ORDER BY fecha_movimiento DESC', ['id' => $id]) ?: [];
     $bien['historial_resguardos'] = parent::query("SELECT rg.id_resguardo, rg.fecha_asignacion, rg.fecha_devolucion, rg.activo AS resguardo_activo, rg.csp,
       CONCAT_WS(' ', r.nombre, r.apellido_paterno, NULLIF(r.apellido_materno, '')) AS resguardante_nombre,
-      br.fecha_baja, br.motivo AS motivo_baja, br.observaciones AS observaciones_baja,
+      br.fecha_baja, br.observaciones AS observaciones_baja,
       tb_hist.id_traspaso,
       (SELECT MAX(td.id_traspaso_documento) FROM traspaso_documento td
         WHERE td.id_traspaso=tb_hist.id_traspaso AND td.id_bien=rg.id_bien
@@ -197,7 +220,7 @@ class BienModel extends Model
     $timeline = [];
     foreach ($bien['historial_resguardos'] as $record) {
       $timeline[] = ['fecha'=>$record['fecha_asignacion'],'tipo'=>'RESGUARDO','titulo'=>'Asignación de resguardo','detalle'=>$record['resguardante_nombre'],'csp'=>$record['csp'],'documentos'=>[]];
-      if ($record['fecha_baja'] || $record['fecha_devolucion']) $timeline[] = ['fecha'=>$record['fecha_baja'] ?: $record['fecha_devolucion'],'tipo'=>$record['fecha_baja'] ? 'BAJA_RESGUARDANTE' : 'CIERRE_RESGUARDO','titulo'=>$record['fecha_baja'] ? 'Baja de resguardante' : 'Resguardo concluido sin baja vinculada','detalle'=>$record['motivo_baja'] ?: $record['observaciones_baja'],'usuario'=>$record['baja_usuario'],'traspaso_id'=>$record['id_traspaso'],'documentos'=>[]];
+      if ($record['fecha_baja'] || $record['fecha_devolucion']) $timeline[] = ['fecha'=>$record['fecha_baja'] ?: $record['fecha_devolucion'],'tipo'=>$record['fecha_baja'] ? 'BAJA_RESGUARDANTE' : 'CIERRE_RESGUARDO','titulo'=>$record['fecha_baja'] ? 'Baja de resguardante' : 'Resguardo concluido sin baja vinculada','detalle'=>$record['observaciones_baja'],'usuario'=>$record['baja_usuario'],'traspaso_id'=>$record['id_traspaso'],'documentos'=>[]];
     }
     foreach ($bien['traspasos'] as $transfer) $timeline[] = ['fecha'=>$transfer['fecha_completado'] ?: $transfer['fecha_creacion'],'tipo'=>'TRASPASO','titulo'=>'Traspaso '.$transfer['folio'].' · '.str_replace('_',' ',$transfer['estado']),'detalle'=>trim(($transfer['unidad_origen_nombre'] ?: 'Sin origen').' → '.($transfer['unidad_destino_nombre'] ?: 'Sin destino')),'traspaso_id'=>$transfer['id_traspaso'],'documentos'=>$docsByTransfer[(int)$transfer['id_traspaso']] ?? []];
     foreach ($bien['movimientos'] as $movement) $timeline[] = ['fecha'=>$movement['fecha_movimiento'],'tipo'=>'MOVIMIENTO','titulo'=>$movement['tipo_movimiento'],'detalle'=>$movement['motivo'] ?: $movement['observaciones'],'movimiento_id'=>$movement['id_movimiento'],'documentos'=>[]];
@@ -393,6 +416,9 @@ class BienModel extends Model
     if ($modelo && !parent::query('SELECT id_modelo FROM modelo WHERE id_modelo = :modelo AND id_marca = :marca AND (activo = 1 OR id_modelo = :actual) LIMIT 1', ['modelo' => $modelo, 'marca' => $marca, 'actual' => (int) ($actual['id_modelo'] ?? 0)])) throw new Exception('El modelo seleccionado no pertenece a la marca elegida.');
     foreach ([['material', 'id_material'], ['color', 'id_color'], ['estado_uso', 'id_estado_uso'], ['ubicacion', 'id_ubicacion']] as [$tabla, $campo]) {
       $valor = (int) ($datos[$campo] ?? 0);
+      if ($campo === 'id_ubicacion' && $valor && !parent::query('SELECT id_ubicacion FROM ubicacion WHERE id_ubicacion = :id AND (activo = 1 AND municipio_activo = 1 OR id_ubicacion = :actual) LIMIT 1', ['id' => $valor, 'actual' => (int) ($actual['id_ubicacion'] ?? 0)])) {
+        throw new Exception('La localidad seleccionada está inactiva o pertenece a un municipio inactivo.');
+      }
       if ($valor && !$esActivoOActual($tabla, $campo, $valor, $campo)) throw new Exception('Uno de los valores de catálogo seleccionados ya no está activo. Actualiza la página e inténtalo de nuevo.');
     }
   }

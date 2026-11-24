@@ -3,13 +3,9 @@
 {% if caracteristicas_form == 'S/C' %}{% set caracteristicas_form = '' %}{% endif %}
 {% set observaciones_form = bien.observaciones|default('', true) %}
 {% if observaciones_form == 'S/O' %}{% set observaciones_form = '' %}{% endif %}
-<header class="bi-form-context" aria-labelledby="bienFormTitle">
+<header class="bi-form-context{% if bien.id_bien %} bi-form-context--edit-static{% else %} bi-form-context--static{% endif %}" aria-labelledby="bienFormTitle">
   <div class="bi-form-context__main">
     <div class="bi-form-context__copy"><h1 class="h3 bi-title" id="bienFormTitle">{{ bien.id_bien ? 'Editar bien' : 'Registrar bien' }}</h1></div>
-    <div class="bi-form-actions" aria-label="Acciones del formulario">
-      <button class="btn bi-btn-primary bi-button-label" type="submit" form="bienForm"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>{{ bien.id_bien ? 'Guardar cambios' : 'Registrar bien' }}</button>
-      {% if can_view_goods|default(false) %}<a class="btn btn-outline-secondary bi-button-label" href="{{ get_base_url() }}bienes" title="Cancelar" aria-label="Cancelar"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Cancelar</a>{% endif %}
-    </div>
   </div>
 </header>
 
@@ -48,11 +44,16 @@
     {% set ua_form = administracion_unidad|default({}) %}
     <div class="col-12">
       <label class="form-label d-flex align-items-center gap-2" for="codigoUnidadManual">Unidad administrativa <span aria-hidden="true">*</span>
-        <button class="btn btn-link btn-sm p-0 text-secondary" type="button" data-bs-toggle="tooltip" data-bs-trigger="hover focus" data-bs-title="Busca por código o nombre. Las unidades sin código también pueden seleccionarse." aria-label="Busca por código o nombre. Las unidades sin código también pueden seleccionarse." title="Busca por código o nombre. Las unidades sin código también pueden seleccionarse."><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>
+        {% include 'includes/components/contextual-help.twig' with { type: 'info', text: 'Busca por código o nombre. Las unidades sin código también pueden seleccionarse.', label: 'Información sobre unidades administrativas', extra_class: 'bi-goods-help' } only %}
       </label>
-      <input class="form-control" type="text" name="codigo_ua" id="codigoUnidadManual" maxlength="150" autocomplete="off" required value="{{ bien.codigo_ua|default(bien.unidad_nombre|default('')) }}" placeholder="Buscar por código o nombre de la unidad" aria-autocomplete="list" aria-controls="unidadCoincidencias" aria-expanded="false" data-search-url="{{ get_base_url() }}bienes/buscar-unidades">
-      <div class="list-group mt-1" id="unidadCoincidencias" role="listbox" aria-label="Coincidencias de Unidades Administrativas" hidden></div>
-      <div class="form-text mt-1" id="estadoBusquedaUnidad" role="status" aria-live="polite">{% if bien.id_unidad|default(null) and bien.unidad_nombre|default('') %}Unidad administrativa seleccionada: {{ bien.codigo_ua|default('') ? bien.codigo_ua ~ ' - ' : '' }}{{ bien.unidad_nombre }}{% endif %}</div>
+      {% if bien.id_bien|default(null) %}
+        <input class="form-control" type="text" name="codigo_ua" id="codigoUnidadManual" readonly value="{{ bien.codigo_ua|default(bien.unidad_nombre|default('')) }}" aria-describedby="estadoBusquedaUnidad">
+        <div class="form-text mt-1" id="estadoBusquedaUnidad" role="status" aria-live="polite">La Unidad Administrativa no se modifica desde la edición del bien. Para cambiarla, utiliza un traspaso.</div>
+      {% else %}
+        <input class="form-control" type="text" name="codigo_ua" id="codigoUnidadManual" maxlength="150" autocomplete="off" required value="{{ bien.codigo_ua|default(bien.unidad_nombre|default('')) }}" placeholder="Buscar por código o nombre de la unidad" aria-autocomplete="list" aria-controls="unidadCoincidencias" aria-expanded="false" data-search-url="{{ get_base_url() }}bienes/buscar-unidades">
+        <div class="list-group mt-1" id="unidadCoincidencias" role="listbox" aria-label="Coincidencias de Unidades Administrativas" hidden></div>
+        <div class="form-text mt-1" id="estadoBusquedaUnidad" role="status" aria-live="polite">{% if bien.id_unidad|default(null) and bien.unidad_nombre|default('') %}Unidad administrativa seleccionada: {{ bien.codigo_ua|default('') ? bien.codigo_ua ~ ' - ' : '' }}{{ bien.unidad_nombre }}{% endif %}</div>
+      {% endif %}
     </div>
     <div class="col-md-6"><label class="form-label" for="uaSecretaria">Secretaría</label><input class="form-control" id="uaSecretaria" value="{{ ua_form.secretaria|default('—', true) }}" readonly></div><div class="col-md-6"><label class="form-label" for="uaSubsecretaria">Subsecretaría</label><input class="form-control" id="uaSubsecretaria" value="{{ ua_form.subsecretaria|default('—', true) }}" readonly></div>
     <div class="col-md-6"><label class="form-label" for="uaDireccion">Dirección</label><input class="form-control" id="uaDireccion" value="{{ ua_form.direccion_secretaria|default('—', true) }}" readonly></div><div class="col-md-6"><label class="form-label" for="uaDireccionArea">Dirección de Área</label><input class="form-control" id="uaDireccionArea" value="{{ ua_form.direccion_area|default('—', true) }}" readonly></div>
@@ -82,6 +83,19 @@
     {% endif %}
     <div class="col-12"><label class="form-label" for="bienObservaciones">Observaciones</label><textarea class="form-control" id="bienObservaciones" rows="3" name="observaciones" placeholder="S/O">{{ observaciones_form }}</textarea></div>
   </div></div>
+
+  {% if not bien.id_bien %}
+    <div class="bi-form-actions bi-form-actions--bottom" aria-label="Acciones del formulario">
+      {% if can_view_goods|default(false) %}<a class="btn btn-outline-secondary bi-button-label" href="{{ get_base_url() }}bienes" title="Cancelar" aria-label="Cancelar"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Cancelar</a>{% endif %}
+      <button class="btn bi-btn-primary bi-button-label" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Registrar bien</button>
+    </div>
+  {% endif %}
+  {% if bien.id_bien %}
+    <div class="bi-form-actions bi-form-actions--bottom" aria-label="Acciones del formulario">
+      {% if can_view_goods|default(false) %}<a class="btn btn-outline-secondary bi-button-label" href="{{ get_base_url() }}bienes" title="Cancelar" aria-label="Cancelar"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Cancelar</a>{% endif %}
+      <button class="btn bi-btn-primary bi-button-label" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Guardar cambios</button>
+    </div>
+  {% endif %}
 </form>
 {% if can_create_catalogs|default(false) %}
   {% include 'views/catalogos/_resguardante-form.twig' with {resguardante_ajax: true, resguardante_bien: true, unidades_resguardante: unidades_resguardante} %}

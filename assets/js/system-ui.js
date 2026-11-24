@@ -526,10 +526,31 @@
       control.querySelectorAll('span:not(.visually-hidden)').forEach(span => span.classList.add('visually-hidden'));
       control.childNodes.forEach(node => { if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) node.textContent = ''; });
     });
-    if (window.bootstrap?.Tooltip) root.querySelectorAll?.('[title]:not([data-bs-toggle="popover"]):not([data-bs-toggle="dropdown"]), [data-bs-toggle="tooltip"]:not([data-bs-toggle="popover"]):not([data-bs-toggle="dropdown"])')?.forEach(el => {
+    if (window.bootstrap?.Tooltip) {
+      root.querySelectorAll?.('[data-bi-context-help], .bi-identify-help, .transfer-help, .transfer-state-help')?.forEach(el => {
+        const text = el.getAttribute('data-bs-title') || el.getAttribute('title');
+        if (text && !el.getAttribute('data-bs-title')) el.setAttribute('data-bs-title', text);
+        if (!el.getAttribute('data-bs-toggle')) el.setAttribute('data-bs-toggle', 'tooltip');
+        const isInfo = el.classList.contains('transfer-state-help--document') || (el.classList.contains('transfer-state-help') && !el.classList.contains('transfer-state-help--evidence'));
+        el.classList.add('bi-context-help', isInfo ? 'bi-context-help--info' : 'bi-context-help--question');
+        if (!el.querySelector('i')) {
+          const icon = document.createElement('i');
+          icon.className = `fa-solid ${isInfo ? 'fa-circle-info' : 'fa-circle-question'}`;
+          icon.setAttribute('aria-hidden', 'true');
+          el.textContent = '';
+          el.appendChild(icon);
+        }
+        bootstrap.Tooltip.getOrCreateInstance(el, {
+          trigger: 'hover focus click',
+          container: 'body',
+          boundary: 'viewport'
+        });
+      });
+      root.querySelectorAll?.('[title]:not([data-bs-toggle="popover"]):not([data-bs-toggle="dropdown"]), [data-bs-toggle="tooltip"]:not([data-bs-toggle="popover"]):not([data-bs-toggle="dropdown"])')?.forEach(el => {
       if (el.closest('#accordionSidebar, .bi-sidebar')) return;
       bootstrap.Tooltip.getOrCreateInstance(el, { trigger: 'hover focus' });
-    });
+      });
+    }
   };
   normalize(document);
   inventory?.syncSidebarTooltips();

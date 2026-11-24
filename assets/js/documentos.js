@@ -12,14 +12,15 @@
     return Number.isNaN(date.getTime()) ? escapeHtml(value) : new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' }).format(date);
   };
   const documentLabel = type => String(type || 'Documento').replaceAll('_', ' ').toLowerCase().replace(/(^|\s)\S/g, letter => letter.toUpperCase());
-  const modalElement = document.getElementById('archiveDetailModal');
-  const modalBody = modalElement?.querySelector('[data-archive-modal-body]');
-  let archiveModal = null;
   const archiveForm = root.querySelector('.document-archive-filters');
   let archiveTable = root.querySelector('.document-archive-table-wrap');
   let archivePagination = root.querySelector('[data-archive-pagination]');
+  const archiveWorkspace = root.querySelector('.document-archive-workspace');
+  const archiveHistoryBody = root.querySelector('[data-archive-history-body]');
+  let selectedBienId = null;
   const archiveStatus = archiveForm ? (() => { const status = document.createElement('span'); status.className = 'document-filter-status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); archiveForm.querySelector('.document-filter-actions')?.append(status); return status; })() : null;
   let archiveRequest = null;
+  let archiveRequestSequence = 0;
   let archiveDebounce = null;
 
   const evidenceState = document => {
@@ -28,6 +29,20 @@
     const current = evidence[evidence.length - 1];
     if (current.reemplazada) return 'REEMPLAZADA';
     return current.decision || 'PENDIENTE';
+  };
+  const archiveDocumentState = (document, transfer) => {
+    const transferState = String(transfer?.estado || '');
+    const state = evidenceState(document);
+    // El oficio no utiliza evidencias firmadas; su validación se refleja en
+    // el estado documental del traspaso. Un expediente completado también
+    // confirma los documentos obligatorios aunque falte un evento histórico.
+    if (transferState === 'COMPLETADO' && state !== 'RECHAZADA') return 'VALIDADA';
+    if (String(document?.tipo_documento || '') === 'OFICIO_AUTORIZACION') {
+      if (transferState === 'RECHAZADO') return 'RECHAZADA';
+      if (['VALIDADO', 'COMPLETADO'].includes(transferState)) return 'VALIDADA';
+      return 'PENDIENTE';
+    }
+    return state;
   };
   const stateLabel = state => ({
     SIN_EVIDENCIA: 'Sin evidencia',
@@ -68,6 +83,44 @@
     return links.join('');
   };
 
+  const documentSecondaryActions = (document, transfer, capabilities) => {
+    const links = [];
+    const state = archiveDocumentState(document, transfer);
+    const detailUrl = `${baseUrl}traspasos/detalle/${encodeURIComponent(transfer.id_traspaso)}#${anchorFor(document)}`;
+    if (String(transfer.estado || '') === 'CANCELADO') return '';
+    if ((state === 'SIN_EVIDENCIA' || state === 'RECHAZADA') && capabilities.can_upload_evidence && transfer.seccion_archivo !== 'HISTORIAL') {
+      links.push(`<a class="btn btn-sm btn-outline-secondary bi-button-label" href="${detailUrl}"><span class="document-action-label">${state === 'RECHAZADA' ? 'Corregir evidencia' : 'Subir evidencia'}</span></a>`);
+    } else if (state === 'PENDIENTE' && capabilities.can_review_evidence && transfer.seccion_archivo !== 'HISTORIAL') {
+      links.push(`<a class="btn btn-sm btn-outline-secondary bi-button-label" href="${detailUrl}"><span class="document-action-label">Revisar evidencia</span></a>`);
+    }
+    return links.join('');
+  };
+
+  const evidenceHistoryMarkup = document => {
+    const evidence = Array.isArray(document.evidencias) ? document.evidencias : [];
+    if (!evidence.length) return '';
+    const evidenceRows = evidence.map(item => {
+      const eventUser = item.usuario_decision || item.usuario;
+      const eventDate = item.fecha_decision || item.fecha;
+      return `<li><strong>${escapeHtml(stateLabel(item.reemplazada ? 'REEMPLAZADA' : item.decision))}</strong> · ${escapeHtml(item.nombre || 'Evidencia firmada')} · ${dateLabel(eventDate)}${eventUser ? ` · ${escapeHtml(eventUser)}` : ''}${item.motivo ? `<small>Motivo: ${escapeHtml(item.motivo)}</small>` : ''}</li>`;
+    }).join('');
+    return `<details class="document-evidence-history"><summary>Historial de evidencias (${evidence.length}) <i class="fa-solid fa-chevron-down document-disclosure-icon" aria-hidden="true"></i></summary><ul>${evidenceRows}</ul></details>`;
+  };
+
+  const renderArchiveDocumentRow = (document, transfer, capabilities) => {
+    const state = archiveDocumentState(document, transfer);
+    const directActions = String(transfer.estado || '') === 'CANCELADO'
+      ? '<span class="document-archive-document__historical">Histórico</span>'
+      : capabilities.can_download
+        ? `<a class="btn btn-sm btn-outline-primary bi-button-label" target="_blank" rel="noopener" href="${baseUrl}traspasos/ver-documento/${encodeURIComponent(document.id_traspaso_documento)}"><i class="fa-regular fa-file-pdf" aria-hidden="true"></i><span class="document-action-label">Ver PDF</span></a><a class="btn btn-sm btn-outline-secondary bi-button-label" href="${baseUrl}traspasos/descargar-documento/${encodeURIComponent(document.id_traspaso_documento)}"><i class="fa-solid fa-download" aria-hidden="true"></i><span class="document-action-label">Descargar</span></a>`
+        : '<span class="document-archive-document__historical">Sin permiso de consulta</span>';
+    const secondaryActions = documentSecondaryActions(document, transfer, capabilities);
+    return `<details class="document-archive-document-row">
+      <summary class="document-archive-document-row__summary"><span class="document-archive-document-row__name">${escapeHtml(documentLabel(document.tipo_documento))}<span class="document-archive-document-row__toggle" aria-hidden="true"><span class="document-archive-document-row__toggle-label">Detalles</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span></span><span class="document-status document-status--${stateClass(state)}">${escapeHtml(stateLabel(state))}</span><span class="document-archive-document-row__actions">${directActions}</span></summary>
+      <div class="document-archive-document-row__details"><div class="document-archive-document-row__facts"><span><strong>Versión:</strong> ${escapeHtml(document.version || '—')}</span><span><strong>Fecha:</strong> ${dateLabel(document.fecha_carga)}</span><span><strong>Evidencia:</strong> ${escapeHtml(stateLabel(state))}</span></div>${secondaryActions ? `<div class="document-archive-document-row__secondary">${secondaryActions}</div>` : ''}${evidenceHistoryMarkup(document)}</div>
+    </details>`;
+  };
+
   const renderDocument = (document, transfer, capabilities) => {
     const state = evidenceState(document);
     const evidence = Array.isArray(document.evidencias) ? document.evidencias : [];
@@ -79,87 +132,117 @@
     return `<article class="document-modal-file">
       <div><h4>${escapeHtml(documentLabel(document.tipo_documento))}</h4><p>Versión ${escapeHtml(document.version || '—')} · ${dateLabel(document.fecha_carga)}</p><span class="document-status document-status--${stateClass(state)}">${escapeHtml(stateLabel(state))}</span></div>
       <div class="document-modal-file__actions">${documentActions(document, transfer, capabilities)}</div>
-      ${evidenceRows ? `<details class="document-evidence-history"><summary>Historial de evidencias (${evidence.length})</summary><ul>${evidenceRows}</ul></details>` : ''}
+      ${evidenceRows ? `<details class="document-evidence-history"><summary>Historial de evidencias (${evidence.length}) <i class="fa-solid fa-chevron-down document-disclosure-icon" aria-hidden="true"></i></summary><ul>${evidenceRows}</ul></details>` : ''}
     </article>`;
   };
 
-  const renderSection = (title, description, transfers, capabilities, emptyMessage) => `<section class="document-archive-detail-section">
-    <div class="document-modal-section__heading"><div><p class="document-eyebrow">${escapeHtml(description)}</p><h3>${escapeHtml(title)}</h3></div></div>
-    ${transfers.length ? transfers.map(transfer => `<article class="document-archive-transfer">
-      <header><div><strong>${escapeHtml(transfer.folio || 'Sin folio')}</strong> · ${escapeHtml(documentLabel(transfer.tipo))}<small>${dateLabel(transfer.fecha_creacion)} · Estado del trámite: ${escapeHtml(String(transfer.estado || '—').replaceAll('_', ' '))}</small></div><a class="btn btn-sm btn-outline-secondary bi-button-label" href="${baseUrl}traspasos/detalle/${encodeURIComponent(transfer.id_traspaso)}#tab-documentos"><span class="document-action-label">Ir al expediente</span></a></header>
-      <div class="document-transfer-meta"><span><strong>Origen:</strong> ${escapeHtml([transfer.origen_codigo, transfer.origen_nombre].filter(Boolean).join(' · ') || '—')}</span><span><strong>Destino:</strong> ${escapeHtml([transfer.destino_codigo, transfer.destino_nombre].filter(Boolean).join(' · ') || '—')}</span><span><strong>Resguardante destino:</strong> ${escapeHtml(transfer.resguardante_destino || '—')}</span></div>
-      <div class="document-transfer-files">${transfer.documentos.length ? transfer.documentos.map(document => renderDocument(document, transfer, capabilities)).join('') : '<p class="text-muted mb-0">No hay documentos registrados para este expediente.</p>'}</div>
-    </article>`).join('') : `<p class="document-empty-state">${escapeHtml(emptyMessage)}</p>`}
-  </section>`;
+  const fetchArchiveHistory = async bienId => {
+    const response = await fetch(`${baseUrl}documentos/historial_archivo/${encodeURIComponent(bienId)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) throw new Error(payload.message || 'No fue posible consultar el historial.');
+    return payload;
+  };
 
-  const openArchive = async button => {
-    const bienId = button.dataset.bienId;
-    if (!bienId || !modalBody) return;
-    archiveModal = archiveModal || (window.bootstrap?.Modal && modalElement ? window.bootstrap.Modal.getOrCreateInstance(modalElement) : null);
-    button.disabled = true;
-    const oldText = button.textContent;
-    button.textContent = 'Cargando…';
-    modalBody.innerHTML = '<p class="text-muted mb-0">Cargando expediente documental…</p>';
-    archiveModal?.show();
+  const renderHistoryPreview = payload => {
+    const transfers = Array.isArray(payload.transfers) ? payload.transfers : [];
+    const renderExpedient = (transfer, index) => `<details class="document-archive-expedient"${index === 0 ? ' open' : ''}>
+      <summary class="document-archive-expedient__header"><span><strong>${escapeHtml(transfer.folio || 'Sin folio')}</strong><small>${escapeHtml(documentLabel(transfer.tipo))} · ${dateLabel(transfer.fecha_creacion)}</small></span><span class="document-status document-status--${transfer.seccion_archivo === 'VIGENTE' ? 'completo' : transfer.seccion_archivo === 'PROCESO' ? 'pendiente' : 'neutral'}">${escapeHtml(String(transfer.estado || 'Sin estado').replaceAll('_', ' '))}</span><span class="document-archive-expedient__toggle" aria-hidden="true"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span></summary>
+      <div class="document-archive-expedient__body"><details class="document-archive-transfer-meta"><summary>Datos del expediente</summary><div class="document-archive-expedient__meta"><span><strong>Origen:</strong> ${escapeHtml([transfer.origen_codigo, transfer.origen_nombre].filter(Boolean).join(' · ') || '—')}</span><span><strong>Destino:</strong> ${escapeHtml([transfer.destino_codigo, transfer.destino_nombre].filter(Boolean).join(' · ') || '—')}</span>${transfer.resguardante_destino ? `<span><strong>Resguardante relacionado:</strong> ${escapeHtml(transfer.resguardante_destino)}</span>` : ''}</div></details>
+       <div class="document-archive-expedient__documents">${(transfer.documentos || []).length ? transfer.documentos.map(document => renderArchiveDocumentRow(document, transfer, payload)).join('') : '<p class="document-empty-state">Este expediente no tiene documentos registrados para el bien.</p>'}</div></div>
+    </details>`;
+    return transfers.length ? `<div class="document-archive-expedients">${transfers.map(renderExpedient).join('')}</div>` : '<p class="document-empty-state">No existen expedientes documentales registrados para este bien.</p>';
+  };
+
+  const openArchive = async bienId => {
+    if (!bienId || !archiveHistoryBody) return;
+    archiveHistoryBody.innerHTML = '<p class="document-history-loading">Cargando historial documental…</p>';
     try {
-      const response = await fetch(`${baseUrl}documentos/historial_archivo/${encodeURIComponent(bienId)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error(payload.message || 'No fue posible consultar el expediente.');
-      const transfers = Array.isArray(payload.transfers) ? payload.transfers : [];
-      const current = transfers.filter(item => item.seccion_archivo === 'VIGENTE');
-      const process = transfers.filter(item => item.seccion_archivo === 'PROCESO');
-      const history = transfers.filter(item => item.seccion_archivo === 'HISTORIAL');
-      const bien = payload.bien || {};
-      modalBody.innerHTML = `<section class="document-modal-asset"><div class="document-modal-asset__heading"><div><p class="document-eyebrow">Bien informático</p><h3>${escapeHtml(bien.nombre_bien || 'Bien sin nombre')}</h3></div><a class="btn btn-sm btn-outline-secondary" href="${baseUrl}bienes/detalle/${encodeURIComponent(bien.id_bien)}">Ver bien</a></div><dl><div><dt>Clave interna</dt><dd>${escapeHtml(bien.clave_interna || '—')}</dd></div><div><dt>Inventario</dt><dd>${escapeHtml(bien.numero_inventario || '—')}</dd></div><div><dt>Serie</dt><dd>${escapeHtml(bien.numero_serie || '—')}</dd></div><div><dt>Resguardante actual</dt><dd>${escapeHtml(bien.resguardante_nombre || 'Sin resguardante vigente')}</dd></div><div><dt>Unidad administrativa</dt><dd>${escapeHtml([bien.codigo_ua, bien.unidad_nombre].filter(Boolean).join(' · ') || '—')}</dd></div></dl></section>
-        ${renderSection('Documentación vigente', 'Custodia efectiva', current, payload, 'Este bien no tiene un resguardo vigente registrado.')}
-        ${renderSection('Traspasos en proceso', 'Trámites abiertos', process, payload, 'No hay traspasos en proceso para este bien.')}
-        ${renderSection('Historial documental', 'Antecedentes', history, payload, 'No hay antecedentes documentales registrados para este bien.')}`;
+      const payload = await fetchArchiveHistory(bienId);
+      if (selectedBienId !== bienId) return;
+      archiveHistoryBody.innerHTML = renderHistoryPreview(payload);
     } catch (error) {
-      modalBody.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(error.message || 'No fue posible cargar el expediente.')}</div>`;
-    } finally {
-      button.disabled = false;
-      button.textContent = oldText;
+      if (selectedBienId !== bienId) return;
+      archiveHistoryBody.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(error.message || 'No fue posible cargar el historial.')}</div>`;
     }
   };
 
-  const bindArchivePagination = () => root.querySelectorAll('[data-record-page]').forEach(button => button.addEventListener('click', () => {
+  const selectArchiveRow = row => {
+    const bienId = row?.dataset?.bienId;
+    if (!bienId) return;
+    selectedBienId = bienId;
+    root.querySelectorAll('[data-archive-row]').forEach(item => {
+      const selected = item === row;
+      item.classList.toggle('is-selected', selected);
+      item.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+    openArchive(bienId);
+  };
+
+  const bindArchiveRows = () => root.querySelectorAll('[data-archive-row]').forEach(row => {
+    row.addEventListener('click', () => selectArchiveRow(row));
+    row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectArchiveRow(row); } });
+  });
+
+  bindArchiveRows();
+  if (archiveTable && performance.getEntriesByType('navigation')[0]?.type === 'navigate') archiveTable.scrollLeft = 0;
+  const requestedAsset = archiveWorkspace?.dataset.requestedBien || '';
+  if (requestedAsset) {
+    const requestedRow = root.querySelector(`[data-archive-row][data-bien-id="${CSS.escape(requestedAsset)}"]`);
+    if (requestedRow) selectArchiveRow(requestedRow);
+  }
+
+  const bindArchivePagination = () => root.querySelectorAll('[data-archive-pagination] [data-record-page]').forEach(button => button.addEventListener('click', event => {
+    event.preventDefault();
     const page = Number(button.dataset.recordPage);
     if (!Number.isInteger(page) || page < 1) return;
     const url = new URL(window.location.href);
     url.searchParams.set('pagina', String(page));
     window.history.pushState({}, '', url.toString());
-    applyArchiveFilters(false);
+    applyArchiveFilters(false, page);
   }));
 
-  const applyArchiveFilters = async (updateHistory = true) => {
+  const applyArchiveFilters = async (updateHistory = true, requestedPage = null) => {
     if (!archiveForm || !archiveTable) return;
     const url = new URL(archiveForm.action, window.location.href);
     const formData = new FormData(archiveForm);
     url.search = new URLSearchParams(formData).toString();
+    const page = Number.isInteger(requestedPage) && requestedPage > 0
+      ? requestedPage
+      : (updateHistory ? 1 : Math.max(1, Number(new URL(window.location.href).searchParams.get('pagina') || 1)));
+    if (page > 1) url.searchParams.set('pagina', String(page));
+    else url.searchParams.delete('pagina');
     if (updateHistory) window.history.pushState({}, '', url.toString());
     archiveRequest?.abort();
+    const requestSequence = ++archiveRequestSequence;
     archiveRequest = new AbortController();
     archiveTable.classList.add('is-loading');
-    if (archiveStatus) { archiveStatus.textContent = 'Actualizando…'; archiveStatus.classList.remove('is-error'); }
+    if (archiveStatus) { archiveStatus.textContent = 'Actualizando…'; archiveStatus.classList.add('is-busy'); archiveStatus.classList.remove('is-error'); }
     try {
       const response = await fetch(url.toString(), { credentials: 'same-origin', headers: { Accept: 'text/html' }, signal: archiveRequest.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const html = await response.text();
+      if (requestSequence !== archiveRequestSequence) return;
       const parsed = new DOMParser().parseFromString(html, 'text/html');
       const nextTable = parsed.querySelector('.document-archive-table-wrap');
+      const nextTbody = parsed.querySelector('.document-archive-table tbody');
       const nextPagination = parsed.querySelector('[data-archive-pagination]');
-      if (!nextTable || !nextPagination) throw new Error('Respuesta incompleta del Archivo documental.');
-      archiveTable.replaceWith(nextTable);
+      if (!nextTable || !nextTbody || !nextPagination) throw new Error('Respuesta incompleta del Archivo documental.');
+      archiveTable.querySelector('.document-archive-table tbody')?.replaceWith(nextTbody);
       archivePagination?.replaceWith(nextPagination);
-      archiveTable = nextTable;
       archivePagination = nextPagination;
-      if (archiveStatus) archiveStatus.textContent = '';
+      selectedBienId = null;
+      root.querySelectorAll('[data-archive-row]').forEach(row => {
+        row.classList.remove('is-selected');
+        row.setAttribute('aria-selected', 'false');
+      });
+      if (archiveHistoryBody) archiveHistoryBody.innerHTML = '<div class="document-empty-state">Selecciona un bien de la tabla para consultar sus expedientes.</div>';
+      if (archiveStatus) { archiveStatus.textContent = ''; archiveStatus.classList.remove('is-busy'); }
       bindArchivePagination();
-      root.querySelectorAll('[data-archive-open]').forEach(button => button.addEventListener('click', () => openArchive(button)));
+      bindArchiveRows();
     } catch (error) {
-      if (error.name !== 'AbortError' && archiveStatus) { archiveStatus.textContent = 'No fue posible consultar el Archivo documental. Inténtalo nuevamente.'; archiveStatus.classList.add('is-error'); }
+      if (requestSequence === archiveRequestSequence && error.name !== 'AbortError' && archiveStatus) { archiveStatus.textContent = 'No fue posible consultar el Archivo documental. Inténtalo nuevamente.'; archiveStatus.classList.remove('is-busy'); archiveStatus.classList.add('is-error'); }
     } finally {
-      root.querySelector('.document-archive-table-wrap')?.classList.remove('is-loading');
+      if (requestSequence === archiveRequestSequence) root.querySelector('.document-archive-table-wrap')?.classList.remove('is-loading');
     }
   };
 
@@ -173,12 +256,6 @@
     archiveForm.querySelector('a[href*="tab=archivo"]')?.addEventListener('click', event => { event.preventDefault(); archiveForm.reset(); applyArchiveFilters(true); });
     bindArchivePagination();
   }
-
-  root.querySelectorAll('[data-archive-open]').forEach(button => button.addEventListener('click', () => openArchive(button)));
-  const requestedAsset = new URL(window.location.href).searchParams.get('abrir_bien');
-  if (requestedAsset) root.querySelectorAll('[data-archive-open]').forEach(button => {
-    if (button.dataset.bienId === requestedAsset) openArchive(button);
-  });
 
   root.querySelectorAll('[data-record-page]:not(.document-archive-panel [data-record-page])').forEach(button => button.addEventListener('click', () => {
     const page = Number(button.dataset.recordPage);
@@ -199,7 +276,10 @@
 
   // Las tres pestañas se resuelven en servidor. Al usar atrás/adelante se
   // recupera la URL solicitada, sin conservar filtros de otra pestaña.
-  window.addEventListener('popstate', () => window.location.reload());
+  if (!window.__documentCenterPopstateBound) {
+    window.addEventListener('popstate', () => window.location.reload());
+    window.__documentCenterPopstateBound = true;
+  }
 
   root.querySelectorAll('.document-report-table').forEach(table => {
     const headers = [...table.querySelectorAll('th')];

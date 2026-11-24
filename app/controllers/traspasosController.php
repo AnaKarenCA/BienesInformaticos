@@ -2,18 +2,24 @@
 
 class traspasosController extends InventoryController implements ControllerInterface
 {
+  private const TRANSFERS_PER_PAGE = 25;
+
   public function index()
   {
     $this->can('traspasos-consultar');
     $filters = [];
-    foreach (['q','folio','tipo','estado','desde','hasta','unidad_origen','unidad_destino','resguardante_destino','sort'] as $key) $filters[$key] = trim((string)($_GET[$key] ?? ''));
+    foreach (['q','folio','tipo','estado','desde','hasta','sort'] as $key) $filters[$key] = trim((string)($_GET[$key] ?? ''));
+    if (!in_array($filters['sort'], ['', 'recientes', 'antiguos'], true)) $filters['sort'] = 'recientes';
     $page = max(1, (int)($_GET['page'] ?? 1));
-    $perPage = RecordPagination::PER_PAGE;
+    $perPage = self::TRANSFERS_PER_PAGE;
     try {
       $total = TraspasoModel::contar($filters);
       $pages = max(1, (int)ceil($total / $perPage));
       $page = min($page, $pages);
       $traspasos = TraspasoModel::listar($filters, $perPage, ($page - 1) * $perPage);
+      $bienesPorTraspaso = TraspasoModel::bienesParaTraspasos(array_column($traspasos, 'id_traspaso'));
+      foreach ($traspasos as &$traspaso) $traspaso['bienes'] = $bienesPorTraspaso[(int) $traspaso['id_traspaso']] ?? [];
+      unset($traspaso);
       $documentos = TraspasoModel::documentosParaTraspasos(array_column($traspasos,'id_traspaso'));
        foreach ($traspasos as &$traspaso) {$traspaso['resumen_documental'] = TraspasoDocumentService::resumirDocumentos($documentos[(int)$traspaso['id_traspaso']] ?? []);$traspaso['finalizacion_pendiente']=TraspasoModel::documentacionCompleta((int)$traspaso['id_traspaso']);}
       unset($traspaso);
@@ -34,15 +40,15 @@ class traspasosController extends InventoryController implements ControllerInter
     if (($_GET['format'] ?? '') === 'json') {
       header('Content-Type: application/json; charset=utf-8');
       header('Cache-Control: no-store, private');
-      $pagination = RecordPagination::normalizePage($page, $total);
+      $pagination = RecordPagination::normalizePage($page, $total, $perPage);
       $pagination['links'] = RecordPagination::links($page, $pages);
       echo json_encode(['ok' => true, 'items' => $traspasos, 'total' => $total, 'page' => $page, 'pages' => $pages, 'pagination' => $pagination], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
       return;
     }
     $this->setTitle('Traspasos');
-    $pagination = RecordPagination::normalizePage($page, $total);
+    $pagination = RecordPagination::normalizePage($page, $total, $perPage);
     $pagination['links'] = RecordPagination::links($page, $pages);
-    $this->renderInventory('index', ['traspasos'=>$traspasos,'filtros'=>$filters,'unidades'=>CatalogoModel::unidadesConJerarquia(),'can_create_transfer'=>$this->hasPermission('traspasos-crear'),'total_traspasos'=>$total,'pagina_actual'=>$page,'total_paginas'=>$pages,'pagination'=>$pagination]);
+    $this->renderInventory('index', ['traspasos'=>$traspasos,'filtros'=>$filters,'can_create_transfer'=>$this->hasPermission('traspasos-crear'),'total_traspasos'=>$total,'pagina_actual'=>$page,'total_paginas'=>$pages,'pagination'=>$pagination]);
   }
 
   public function crear()
@@ -119,7 +125,10 @@ class traspasosController extends InventoryController implements ControllerInter
     $exp['evidencias_requeridas']=0;$exp['evidencias_validadas']=0;foreach($exp['bienes'] as $bien)$exp['evidencias_requeridas']+=2+(int)!empty($bien['requiere_baja_resguardante']);foreach($exp['documentos_vigentes'] as $currentDoc)if(!empty($currentDoc['evidencia_validada']))$exp['evidencias_validadas']++;foreach($exp['bienes'] as &$bien){$required=2+(int)!empty($bien['requiere_baja_resguardante']);$validated=0;foreach($exp['documentos_vigentes'] as $currentDoc)if((int)($currentDoc['id_bien']??0)===(int)$bien['id_bien']&&!empty($currentDoc['evidencia_validada']))$validated++;$bien['documentos_requeridos']=$required;$bien['evidencias_validadas']=$validated;}unset($bien);$exp['evidencias_porcentaje']=$exp['evidencias_requeridas']>0?(int)round(($exp['evidencias_validadas']/$exp['evidencias_requeridas'])*100):0;
     foreach($exp['eventos'] as $event){$meta=$event['metadatos']??[];if($event['tipo_evento']==='ENTREGA_REGISTRADA')$exp['responsable_entrega_fisico']=$meta['responsable_fisico']??'';if($event['tipo_evento']==='RECEPCION_REGISTRADA')$exp['responsable_recepcion_fisico']=$meta['responsable_fisico']??'';}
     $exp['entre_unidades']=(int)$exp['id_unidad_origen']!==(int)$exp['id_unidad_destino'];$exp['estado_etiqueta']=match($exp['estado']){'PENDIENTE_VALIDACION','CREADO','PENDIENTE_AUTORIZACION'=>'Pendiente de validar','VALIDADO','AUTORIZADO','PENDIENTE_ENTREGA','ENTREGA_CONFIRMADA','PENDIENTE_RECEPCION','DOCUMENTOS','FIRMA'=>'Validado','COMPLETADO'=>'Completado','CANCELADO'=>'Cancelado','RECHAZADO'=>'Rechazado',default=>(string)$exp['estado']};$exp['estado_tooltip']=match($exp['estado']){'PENDIENTE_VALIDACION','CREADO','PENDIENTE_AUTORIZACION'=>'Estado del expediente: pendiente de validar el oficio externo.','VALIDADO','AUTORIZADO','PENDIENTE_ENTREGA','ENTREGA_CONFIRMADA','PENDIENTE_RECEPCION','DOCUMENTOS','FIRMA'=>'Estado del expediente: Validado. Continúa con documentos y evidencias; el expediente se completa cuando las evidencias vigentes hayan sido validadas.','COMPLETADO'=>'Estado del expediente: Completado.','CANCELADO'=>'Estado del expediente: Cancelado.','RECHAZADO'=>'Estado del expediente: Rechazado.',default=>'Estado del expediente: '.(string)$exp['estado'].'.'};
-    $this->setTitle('Detalle del traspaso');$this->renderInventory('detalle',['traspaso'=>$exp,'transfer_permissions'=>$permisos,'is_transfer_admin'=>$isAdmin,'is_transfer_authorizer'=>$isTransferAuthorizer,'current_user_id'=>(int)$user['id'],'next_action'=>$nextAction,'customBreadcrumb'=>true]);
+    $officeAttention=false;$officeAttentionLabel='';if($exp['entre_unidades']){if($exp['estado']==='RECHAZADO'&&$permisos['subir-documento']){$officeAttention=true;$officeAttentionLabel='Oficio rechazado: requiere corrección.';}elseif($exp['estado']==='PENDIENTE_VALIDACION'&&$exp['tiene_oficio_externo']&&($isTransferAuthorizer||$permisos['rechazar'])){$officeAttention=true;$officeAttentionLabel='Oficio pendiente de validación.';}elseif(!$exp['tiene_oficio_externo']&&$permisos['subir-documento']){$officeAttention=true;$officeAttentionLabel='Falta cargar el oficio de autorización.';}}
+    $documentsAttention=false;$documentsAttentionLabel='';foreach($exp['documentos_vigentes'] as $currentDoc){$evidenceState=(string)($currentDoc['estado_evidencia']??'SIN_EVIDENCIA');if(($evidenceState==='SIN_EVIDENCIA'||$evidenceState==='RECHAZADO')&&$permisos['subir-documento']){$documentsAttention=true;$documentsAttentionLabel=$evidenceState==='RECHAZADO'?'Evidencia que requiere corrección.':'Documentos que requieren carga.';break;}if($evidenceState==='PENDIENTE'&&$isTransferAuthorizer){$documentsAttention=true;$documentsAttentionLabel='Documentos que requieren revisión.';break;}}
+    $tabAttention=['oficio'=>$officeAttention,'oficio_label'=>$officeAttentionLabel,'documentos'=>$documentsAttention,'documentos_label'=>$documentsAttentionLabel];
+    $this->setTitle('Detalle del traspaso');$this->renderInventory('detalle',['traspaso'=>$exp,'transfer_permissions'=>$permisos,'is_transfer_admin'=>$isAdmin,'is_transfer_authorizer'=>$isTransferAuthorizer,'current_user_id'=>(int)$user['id'],'next_action'=>$nextAction,'tab_attention'=>$tabAttention,'customBreadcrumb'=>true]);
   }
 
   private function formatoTamano(int $bytes):string
@@ -140,7 +149,7 @@ class traspasosController extends InventoryController implements ControllerInter
   {
     if(array_key_exists('campos_tarjeta',$_POST)){$documento=filter_var($_POST['documento_tarjeta']??null,FILTER_VALIDATE_INT);$campos=is_array($_POST['campos_tarjeta'])?$_POST['campos_tarjeta']:[];$this->accionPost('traspasos-modificar',static function($uid)use($id,$documento,$campos){if(!$documento)throw new InvalidArgumentException('Selecciona una Tarjeta de Resguardo válida.');TraspasoModel::actualizarCamposTarjeta((int)$id,(int)$documento,$campos,$uid);TraspasoDocumentService::generar((int)$id,$uid,['TARJETA_RESGUARDO']);},'Se guardaron los cambios y se generó una nueva versión de la tarjeta.',(int)$id);return;}
     if(array_key_exists('campos_resguardo_equipo',$_POST)){$documento=filter_var($_POST['documento_resguardo_equipo']??null,FILTER_VALIDATE_INT);$campos=is_array($_POST['campos_resguardo_equipo'])?$_POST['campos_resguardo_equipo']:[];$this->accionPost('traspasos-modificar',static function($uid)use($id,$documento,$campos){if(!$documento)throw new InvalidArgumentException('Selecciona un Resguardo del equipo válido.');TraspasoModel::actualizarCamposResguardoEquipo((int)$id,(int)$documento,$campos,$uid);TraspasoDocumentService::generar((int)$id,$uid,['RESGUARDO_EQUIPO']);},'Se guardaron los cambios y se generó una nueva versión del Resguardo del equipo.',(int)$id);return;}
-    if(array_key_exists('campos_baja',$_POST)){$documento=filter_var($_POST['documento_baja']??null,FILTER_VALIDATE_INT);$campos=is_array($_POST['campos_baja'])?$_POST['campos_baja']:[];$this->accionPost('traspasos-modificar',static function($uid)use($id,$documento,$campos){if(!$documento)throw new InvalidArgumentException('Selecciona una baja de resguardante válida.');TraspasoModel::actualizarCamposBaja((int)$id,(int)$documento,$campos,$uid);TraspasoDocumentService::generar((int)$id,$uid,['BAJA_RESGUARDANTE']);},'Se guardaron C. c. p. y Observaciones y se actualizó el PDF de la baja.',(int)$id);return;}
+    if(array_key_exists('campos_baja',$_POST)){$documento=filter_var($_POST['documento_baja']??null,FILTER_VALIDATE_INT);$campos=is_array($_POST['campos_baja'])?$_POST['campos_baja']:[];$this->accionPost('traspasos-modificar',static function($uid)use($id,$documento,$campos){if(!$documento)throw new InvalidArgumentException('Selecciona una baja de resguardante válida.');TraspasoModel::actualizarCamposBaja((int)$id,(int)$documento,$campos,$uid);TraspasoDocumentService::generar((int)$id,$uid,['BAJA_RESGUARDANTE']);},'Se guardaron Perfil, C. c. p. y Observaciones y se actualizó el PDF de la baja.',(int)$id);return;}
     $this->accionPost('traspasos-modificar',function($uid)use($id){TraspasoModel::actualizarDatosDocumento((int)$id,(string)($_POST['motivo']??''),(string)($_POST['observaciones']??''),$uid);},'Se actualizaron los datos. Regenera los documentos para que reflejen la versión actualizada.',(int)$id);
   }
 

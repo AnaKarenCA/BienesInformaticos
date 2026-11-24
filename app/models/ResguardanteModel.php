@@ -28,7 +28,8 @@ class ResguardanteModel extends Model
   {
     $sql = "SELECT r.*, ua.codigo_ua AS unidad_codigo_ua, ua.nombre AS unidad_nombre,
       CONCAT_WS(' ', r.nombre, r.apellido_paterno, NULLIF(r.apellido_materno, '')) AS nombre_completo,
-      COALESCE(custodias.bienes_vigentes, 0) AS bienes_vigentes
+      COALESCE(custodias.bienes_vigentes, 0) AS bienes_vigentes,
+      COALESCE(traspasos.bienes_en_traspaso, 0) AS bienes_en_traspaso
       FROM resguardante r
       LEFT JOIN unidad_administrativa ua ON ua.id_unidad = r.id_unidad
       LEFT JOIN (
@@ -37,6 +38,13 @@ class ResguardanteModel extends Model
         WHERE activo = 1
         GROUP BY id_resguardante
       ) custodias ON custodias.id_resguardante = r.id_resguardante
+      LEFT JOIN (
+        SELECT tb.id_resguardante_origen AS id_resguardante, COUNT(DISTINCT tb.id_bien) AS bienes_en_traspaso
+        FROM traspaso_bien tb
+        INNER JOIN traspaso t ON t.id_traspaso = tb.id_traspaso
+        WHERE t.estado IN ('PENDIENTE_VALIDACION', 'VALIDADO') AND t.fecha_cancelacion IS NULL
+        GROUP BY tb.id_resguardante_origen
+      ) traspasos ON traspasos.id_resguardante = r.id_resguardante
       WHERE 1=1";
     $params = [];
     if ($busqueda !== '') {

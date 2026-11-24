@@ -42,8 +42,9 @@ class catalogosController extends InventoryController implements ControllerInter
   {
     $this->can('catalogos-consultar');
     $this->setTitle($titulo);
+    $etiqueta = $tipo === 'color' ? 'color' : ($tipo === 'material' ? 'material' : strtolower($titulo));
     $this->renderInventory('catalogo-simple', [
-      'tipo' => $tipo, 'titulo' => $titulo, 'id_field' => $idField,
+      'tipo' => $tipo, 'titulo' => $titulo, 'etiqueta' => $etiqueta, 'id_field' => $idField,
       'registros' => CatalogoModel::administrar($tipo)
     ]);
   }
@@ -99,7 +100,9 @@ class catalogosController extends InventoryController implements ControllerInter
     $unidadEditada = !empty($_GET['excluir']) ? (int) $_GET['excluir'] : null;
     header('Content-Type: application/json; charset=utf-8');
     try {
-      echo json_encode(array_merge(['ok' => true], CatalogoModel::buscarUnidadesPadre($termino, $unidadEditada, 5)), JSON_UNESCAPED_UNICODE);
+      $limite = filter_var($_GET['limite'] ?? 5, FILTER_VALIDATE_INT);
+      $limite = $limite && $limite > 0 ? min($limite, 5) : 5;
+      echo json_encode(array_merge(['ok' => true], CatalogoModel::buscarUnidadesPadre($termino, $unidadEditada, $limite)), JSON_UNESCAPED_UNICODE);
     } catch (Throwable $e) {
       logger('Autocomplete de unidad padre falló: ' . get_class($e) . ' - ' . $e->getMessage(), 'error');
       http_response_code(500);
@@ -361,7 +364,7 @@ class catalogosController extends InventoryController implements ControllerInter
 
   private function safeCatalogoAuditFields(string $tipo, array $registro): array
   {
-    $campos = ['nombre','descripcion','codigo_ua','tipo','id_padre','id_unidad','id_activo_generico','id_grupo_activo','id_marca','municipio','localidad','activo','municipio_activo'];
+    $campos = ['nombre','codigo_ua','tipo','id_padre','id_unidad','id_activo_generico','id_grupo_activo','id_marca','municipio','localidad','activo','municipio_activo'];
     if ($tipo === 'resguardante') $campos = ['nombre','apellido_paterno','apellido_materno','csp','id_unidad','activo'];
     $salida = [];
     foreach ($campos as $campo) if (array_key_exists($campo, $registro)) $salida[$campo] = $registro[$campo];

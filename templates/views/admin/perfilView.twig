@@ -1,74 +1,38 @@
 {% include 'includes/admin/inventory-top.twig' %}
-<header class="bi-list-heading mb-4">
-  <h1 class="h3 mb-0 bi-title">Mi perfil</h1>
-</header>
+<div class="bi-profile-page">
+  <header class="bi-profile-heading">
+    <span class="bi-profile-heading__icon" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
+    <div><h1 class="h3 mb-1 bi-title">Mi perfil</h1></div>
+  </header>
 
-<div class="row g-4">
-  <div class="col-12 col-xl-5">
-    <section class="card shadow-sm border-0 h-100" aria-labelledby="profileIdentityHeading">
-      <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between">
-        <h2 class="h6 mb-0 bi-title" id="profileIdentityHeading">Información de la Cuenta</h2>
-        <button class="btn btn-sm bi-button-label bi-profile-info" type="button" id="profileInfoButton" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-title="Información de la cuenta" data-bs-content="Estos datos de identificación no se pueden modificar desde Mi perfil. Contacta al administrador para solicitar cualquier cambio." aria-label="Información sobre los datos de la cuenta"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>
+  <div class="bi-profile-layout">
+    <section class="card shadow-sm border-0 bi-profile-identity" aria-labelledby="profileIdentityHeading">
+      <div class="bi-profile-identity__hero">
+        <span class="bi-profile-avatar" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
+        <div class="bi-profile-identity__name"><h2 id="profileIdentityHeading">{{ profile_user.username|default('Usuario') }}</h2><span>{{ profile_user.rol_nombre|default(profile_user.rol|default('Sin rol')) }}</span></div>
+        <span class="bi-profile-account-state">{% include 'includes/components/status-badge.twig' with { active: profile_user.activo|default(0) == 1 } only %}</span>
       </div>
       <div class="card-body">
-        <dl class="bi-profile-details mb-0">
-          <div><dt>Nombre</dt><dd>{{ profile_user.nombre_pila|default(profile_user.nombre|default('')) }}</dd></div>
-          <div><dt>Apellido P.</dt><dd>{{ profile_user.apellido_paterno|default('') }}</dd></div>
-          <div><dt>Apellido M.</dt><dd>{{ profile_user.apellido_materno|default('') }}</dd></div>
-          <div><dt>Usuario</dt><dd>{{ profile_user.username|default('') }}</dd></div>
-          <div><dt>Rol</dt><dd>{{ profile_user.rol_nombre|default(profile_user.rol|default('')) }}</dd></div>
-          <div><dt>Estado</dt><dd>{% include 'includes/components/status-badge.twig' with { active: profile_user.activo|default(0) == 1 } only %}</dd></div>
-          <div><dt>Fecha de Creación</dt><dd>{{ profile_user.created_at|default('')|date('d/m/Y') }}</dd></div>
-        </dl>
-      </div>
-    </section>
-  </div>
-
-  <div class="col-12 col-xl-7">
-    <section class="card shadow-sm border-0 mb-4" aria-labelledby="profileContactHeading">
-      <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between gap-2"><h2 class="h6 mb-0 bi-title" id="profileContactHeading">Datos de contacto</h2><button class="btn btn-sm btn-outline-secondary bi-profile-edit bi-button-label" type="button" data-bs-toggle="modal" data-bs-target="#profileContactModal" aria-label="Editar datos de contacto" title="Editar datos de contacto"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><span>Editar</span></button></div>
-      <div class="card-body">
-        <dl class="bi-profile-details bi-profile-details--contact mb-0">
-          <div><dt>Correo electrónico</dt><dd><span class="bi-profile-contact-value">{{ profile_user.email|default('') is empty ? 'No registrado' : profile_user.email }}</span></dd></div>
-          <div><dt>Número de teléfono</dt><dd><span class="bi-profile-contact-value">{{ profile_user.telefono|default('') is empty ? 'No registrado' : profile_user.telefono }}</span></dd></div>
+        <div class="bi-profile-section-label">Información de la cuenta</div>
+        <dl class="bi-profile-details bi-profile-details--account mb-0">
+          <div><dt>Nombre</dt><dd>{{ profile_user.nombre_pila|default(profile_user.nombre|default(''))|default('—') }}</dd></div>
+          <div><dt>Apellidos</dt><dd>{{ [profile_user.apellido_paterno|default(''), profile_user.apellido_materno|default('')]|filter(v => v is not empty)|join(' ')|default('—') }}</dd></div>
+          <div><dt>Usuario</dt><dd>{{ profile_user.username|default('—') }}</dd></div>
+          <div><dt>Fecha de creación</dt><dd>{{ profile_user.created_at|default('') ? profile_user.created_at|date('d/m/Y') : '—' }}</dd></div>
         </dl>
       </div>
     </section>
 
-    <section class="card shadow-sm border-0" aria-labelledby="profilePasswordHeading">
-      <div class="card-header bg-white py-3"><h2 class="h6 mb-0 bi-title" id="profilePasswordHeading">Cambiar contraseña</h2></div>
-      <div class="card-body">
-        <p class="small text-muted">Para cambiar tu contraseña, confirma la actual y captura dos veces la nueva.</p>
-        <form method="post" action="{{ get_base_url() }}admin/guardar_perfil" id="profilePasswordForm" novalidate>
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="section" value="password">
-          <div class="row g-3">
-            {% for field in [
-              {id: 'profileCurrentPassword', name: 'password_actual', label: 'Contraseña actual', autocomplete: 'current-password'},
-              {id: 'profileNewPassword', name: 'password_nueva', label: 'Nueva contraseña', autocomplete: 'new-password'},
-              {id: 'profileConfirmPassword', name: 'password_confirmacion', label: 'Repetir nueva contraseña', autocomplete: 'new-password'}
-            ] %}
-              <div class="col-12"><label class="form-label" for="{{ field.id }}">{{ field.label }}</label><div class="input-group bi-password-group"><input class="form-control" type="password" id="{{ field.id }}" name="{{ field.name }}" autocomplete="{{ field.autocomplete }}" {% if field.name != 'password_actual' %}minlength="5" maxlength="20"{% endif %} {% if field.name != 'password_actual' %}data-no-clipboard{% endif %} {% if field.name == 'password_actual' %}aria-describedby="profileCurrentPasswordStatus"{% endif %} required><button class="btn btn-outline-secondary bi-password-toggle bi-button-label" type="button" data-password-target="{{ field.id }}" aria-label="Mostrar {{ field.label|lower }}" title="Mostrar contraseña"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div></div>
-              {% if field.name == 'password_actual' %}<div class="col-12 pt-0"><div class="bi-current-password-status is-invalid" id="profileCurrentPasswordStatus" aria-live="polite">Ingresa tu contraseña actual. Se comprobará al guardar.</div></div>{% endif %}
-              {% if field.name == 'password_nueva' %}
-                <div class="col-12 pt-0"><ul class="bi-password-requirements" id="profilePasswordRequirements" aria-label="Requisitos de la nueva contraseña" aria-live="polite">
-                  <li data-password-rule="length" class="is-invalid">Entre 5 y 20 caracteres</li>
-                  <li data-password-rule="lowercase" class="is-invalid">Al menos una letra minúscula</li>
-                  <li data-password-rule="uppercase" class="is-invalid">Al menos una letra mayúscula</li>
-                  <li data-password-rule="number" class="is-invalid">Al menos un número</li>
-                  <li data-password-rule="symbol" class="is-invalid">Al menos un símbolo permitido: !@#$%^&amp;*_-</li>
-                  <li data-password-rule="charset" class="is-invalid">Solo letras, números y símbolos permitidos</li>
-                </ul></div>
-              {% elseif field.name == 'password_confirmacion' %}
-                <div class="col-12 pt-0"><div class="bi-password-match is-invalid" id="profilePasswordMatch" aria-live="polite">La confirmación debe coincidir con la nueva contraseña.</div></div>
-              {% endif %}
-            {% endfor %}
-            <div class="col-12"><div class="small text-danger mt-2" id="profilePasswordError" role="alert" hidden></div></div>
-            <div class="col-12"><button class="btn bi-btn-primary bi-button-label" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Guardar contraseña</span></button></div>
-          </div>
-        </form>
-        <div class="alert mb-0 mt-3" id="profilePasswordResult" role="alert" aria-live="assertive" hidden></div>
-      </div>
-    </section>
+    <div class="bi-profile-side">
+      <section class="card shadow-sm border-0 bi-profile-card" aria-labelledby="profileContactHeading">
+        <div class="card-body"><div class="bi-profile-card__heading"><h2 class="h6 mb-0 bi-title" id="profileContactHeading">Datos de contacto</h2><button class="btn btn-sm bi-profile-edit bi-button-label" type="button" data-bs-toggle="modal" data-bs-target="#profileContactModal" aria-label="Editar datos de contacto" title="Editar datos de contacto"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><span>Editar datos</span></button></div>
+          <dl class="bi-profile-details bi-profile-details--contact mb-0"><div><dt>Correo electrónico</dt><dd><span class="bi-profile-contact-value" data-profile-contact-value="email">{{ profile_user.email|default('') is empty ? 'No registrado' : profile_user.email }}</span></dd></div><div><dt>Número de teléfono</dt><dd><span class="bi-profile-contact-value" data-profile-contact-value="telefono">{{ profile_user.telefono|default('') is empty ? 'No registrado' : profile_user.telefono }}</span></dd></div></dl>
+        </div>
+      </section>
+      <section class="card shadow-sm border-0 bi-profile-card" aria-labelledby="profilePasswordHeading">
+        <div class="card-body"><div class="bi-profile-card__heading"><div class="d-flex align-items-center gap-2"><span class="bi-profile-card__icon" aria-hidden="true"><i class="fa-solid fa-lock"></i></span><h2 class="h6 mb-0 bi-title" id="profilePasswordHeading">Seguridad de la cuenta</h2></div></div><p class="small text-muted mb-3">Actualiza tu contraseña para mantener segura tu cuenta.</p><button class="btn bi-profile-primary bi-button-label" type="button" data-bs-toggle="modal" data-bs-target="#profilePasswordModal"><i class="fa-solid fa-lock" aria-hidden="true"></i><span>Cambiar contraseña</span></button></div>
+      </section>
+    </div>
   </div>
 </div>
 
@@ -76,11 +40,26 @@
   <div class="modal-dialog modal-dialog-centered bi-profile-contact-dialog"><form class="modal-content" method="post" action="{{ get_base_url() }}admin/guardar_perfil" id="profileContactForm" novalidate>
     <div class="modal-header"><h2 class="modal-title fs-6 bi-title" id="profileContactModalTitle">Editar datos de contacto</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
     <div class="modal-body"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="section" value="contact">
-      <div class="row g-3"><div class="col-12 col-sm-6"><label class="form-label" for="profileEmail">Correo electrónico</label><input class="form-control" type="email" id="profileEmail" name="email" value="{{ profile_user.email|default('') }}" maxlength="100" autocomplete="email" aria-describedby="profileContactError"></div>
-      <div class="col-12 col-sm-6"><label class="form-label" for="profilePhone">Número de teléfono</label><input class="form-control" type="text" id="profilePhone" name="telefono" value="{{ profile_user.telefono|default('') }}" inputmode="numeric" maxlength="15" pattern="([0-9]{7,15})?" autocomplete="tel-national" aria-describedby="profileContactError"></div></div>
-      <div class="small text-danger" id="profileContactError" role="alert" hidden></div>
+      <div class="row g-3"><div class="col-12 col-sm-6"><label class="form-label" for="profileEmail">Correo electrónico</label><input class="form-control" type="email" id="profileEmail" name="email" value="{{ profile_user.email|default('') }}" maxlength="100" autocomplete="email"></div>
+      <div class="col-12 col-sm-6"><label class="form-label" for="profilePhone">Número de teléfono</label><input class="form-control" type="text" id="profilePhone" name="telefono" value="{{ profile_user.telefono|default('') }}" inputmode="numeric" maxlength="15" pattern="([0-9]{7,15})?" autocomplete="tel-national"></div>
+      <div class="col-12"><label class="form-label" for="profileContactPassword">Contraseña actual</label><input class="form-control" type="password" id="profileContactPassword" name="password_actual" autocomplete="current-password" required></div></div>
     </div>
-    <div class="modal-footer d-flex flex-nowrap gap-2"><button class="btn bi-btn-primary bi-button-label" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Guardar cambios</span></button><button class="btn btn-outline-secondary bi-button-label" type="button" data-bs-dismiss="modal"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span>Cancelar</span></button></div>
+    <div class="modal-footer d-flex flex-nowrap gap-2"><button class="btn bi-btn-primary bi-button-label" id="profileContactSubmit" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span data-contact-submit-label>Guardar cambios</span></button><button class="btn btn-outline-secondary bi-button-label" type="button" data-bs-dismiss="modal"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span>Cancelar</span></button></div>
+  </form></div>
+</div>
+
+<div class="modal fade" id="profilePasswordModal" tabindex="-1" aria-labelledby="profilePasswordModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><form class="modal-content bi-profile-password-modal" method="post" action="{{ get_base_url() }}admin/guardar_perfil" id="profilePasswordForm" novalidate>
+    <div class="modal-header"><h2 class="modal-title fs-6 bi-title" id="profilePasswordModalTitle">Cambiar contraseña</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="section" value="password">
+      <div class="row g-3">
+        <div class="col-12"><label class="form-label" for="profileCurrentPassword">Contraseña actual</label><div class="input-group bi-password-group"><input class="form-control" type="password" id="profileCurrentPassword" name="password_actual" autocomplete="current-password" aria-describedby="profileCurrentPasswordStatus" required><button class="btn btn-outline-secondary bi-password-toggle bi-button-label" type="button" data-password-target="profileCurrentPassword" aria-label="Mostrar contraseña actual" title="Mostrar contraseña"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div><div class="bi-current-password-status is-invalid" id="profileCurrentPasswordStatus" aria-live="polite">Ingresa tu contraseña actual. Se comprobará al guardar.</div></div>
+        <div class="col-12 col-md-6"><label class="form-label" for="profileNewPassword">Nueva contraseña</label><div class="input-group bi-password-group"><input class="form-control" type="password" id="profileNewPassword" name="password_nueva" autocomplete="new-password" minlength="5" maxlength="20" required><button class="btn btn-outline-secondary bi-password-toggle bi-button-label" type="button" data-password-target="profileNewPassword" aria-label="Mostrar nueva contraseña" title="Mostrar contraseña"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div><div class="bi-password-help">Símbolos permitidos: ! @ # $ % ^ &amp; * _ -</div></div>
+        <div class="col-12 col-md-6"><label class="form-label" for="profileConfirmPassword">Repetir nueva contraseña</label><div class="input-group bi-password-group"><input class="form-control" type="password" id="profileConfirmPassword" name="password_confirmacion" autocomplete="new-password" minlength="5" maxlength="20" required><button class="btn btn-outline-secondary bi-password-toggle bi-button-label" type="button" data-password-target="profileConfirmPassword" aria-label="Mostrar repetición de contraseña" title="Mostrar contraseña"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div></div>
+        <div class="col-12"><section class="bi-password-checklist" aria-labelledby="profilePasswordRequirementsTitle"><div class="bi-password-checklist__heading"><h3 class="h6 mb-0" id="profilePasswordRequirementsTitle">Requisitos de la contraseña</h3><span id="profilePasswordProgressText" aria-live="polite">0 de 7 requisitos cumplidos</span></div><div class="bi-password-progress" aria-hidden="true"><span id="profilePasswordProgressBar"></span></div><ul class="bi-password-requirements" id="profilePasswordRequirements" aria-label="Requisitos de la nueva contraseña" aria-live="polite"><li data-password-rule="length" class="is-neutral"><i class="fa-solid fa-circle" data-password-icon aria-hidden="true"></i><span>Entre 5 y 20 caracteres</span></li><li data-password-rule="lowercase" class="is-neutral"><i class="fa-solid fa-circle" data-password-icon aria-hidden="true"></i><span>Al menos una letra minúscula</span></li><li data-password-rule="uppercase" class="is-neutral"><i class="fa-solid fa-circle" data-password-icon aria-hidden="true"></i><span>Al menos una letra mayúscula</span></li><li data-password-rule="number" class="is-neutral"><i class="fa-solid fa-circle" data-password-icon aria-hidden="true"></i><span>Al menos un número</span></li><li data-password-rule="symbol" class="is-neutral"><i class="fa-solid fa-circle" data-password-icon aria-hidden="true"></i><span>Al menos un símbolo permitido</span></li><li data-password-rule="charset" class="is-neutral"><i class="fa-solid fa-circle" data-password-icon aria-hidden="true"></i><span>Solo caracteres permitidos</span></li></ul><div class="bi-password-match is-neutral" id="profilePasswordMatch" aria-live="polite"><i class="fa-solid fa-circle" data-password-icon aria-hidden="true"></i><span data-password-message>La confirmación debe coincidir con la nueva contraseña.</span></div><div class="bi-password-input-warning" id="profilePasswordInputWarning" role="status" aria-live="polite" hidden></div></section></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline-secondary bi-button-label" type="button" data-bs-dismiss="modal"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span>Cancelar</span></button><button class="btn bi-profile-primary bi-button-label" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Guardar contraseña</span></button></div>
   </form></div>
 </div>
 
@@ -89,17 +68,112 @@
   const contactForm = document.getElementById('profileContactForm');
   const email = document.getElementById('profileEmail');
   const phone = document.getElementById('profilePhone');
-  const contactError = document.getElementById('profileContactError');
+  const contactSubmit = document.getElementById('profileContactSubmit');
+  const contactSubmitLabel = contactSubmit?.querySelector('[data-contact-submit-label]');
+  const contactModal = document.getElementById('profileContactModal');
+  const contactInitialValues = {email: email.value, telefono: phone.value};
+  let contactDraft = null;
+  let pendingContactAlert = null;
+  const showProfileAlert = (type, message) => {
+    const mainContent = document.getElementById('mainContent');
+    if (!mainContent) return;
+    mainContent.querySelectorAll('[data-profile-contact-alert]').forEach(alert => alert.remove());
+    const alert = document.createElement('div');
+    const icon = type === 'success' ? 'fa-circle-check' : type === 'danger' ? 'fa-circle-xmark' : 'fa-circle-info';
+    alert.className = `alert alert-${type} alert-dismissible show fade d-flex align-items-center gap-2`;
+    alert.setAttribute('role', type === 'danger' ? 'alert' : 'status');
+    alert.setAttribute('data-profile-contact-alert', 'true');
+    const iconElement = document.createElement('i');
+    iconElement.className = `fa-solid ${icon} flex-shrink-0`;
+    iconElement.setAttribute('aria-hidden', 'true');
+    const textElement = document.createElement('span');
+    textElement.textContent = message;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn-close';
+    close.setAttribute('data-bs-dismiss', 'alert');
+    close.setAttribute('aria-label', 'Cerrar');
+    alert.append(iconElement, textElement, close);
+    mainContent.prepend(alert);
+  };
+  const closeContactWithAlert = (type, message) => {
+    pendingContactAlert = {type, message};
+    const modal = bootstrap.Modal.getOrCreateInstance(contactModal);
+    let rendered = false;
+    const afterClose = () => {
+      if (rendered) return;
+      rendered = true;
+      if (!pendingContactAlert) return;
+      const alert = pendingContactAlert;
+      pendingContactAlert = null;
+      showProfileAlert(alert.type, alert.message);
+    };
+    contactModal.addEventListener('hidden.bs.modal', afterClose, {once: true});
+    modal.hide();
+    window.setTimeout(afterClose, 700);
+  };
+  const setContactSaving = saving => {
+    if (!contactSubmit) return;
+    contactSubmit.disabled = saving;
+    if (contactSubmitLabel) contactSubmitLabel.textContent = saving ? 'Guardando...' : 'Guardar cambios';
+    const icon = contactSubmit.querySelector('i');
+    if (icon) icon.className = `fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`;
+  };
+  contactModal?.addEventListener('hidden.bs.modal', () => {
+    const contactPassword = document.getElementById('profileContactPassword');
+    if (contactPassword) contactPassword.value = '';
+  });
+  contactModal?.addEventListener('show.bs.modal', () => {
+    if (contactDraft) {
+      email.value = contactDraft.email;
+      phone.value = contactDraft.telefono;
+    }
+  });
   phone.addEventListener('input', () => { phone.value = phone.value.replace(/\D/g, '').slice(0, 15); });
-  contactForm.addEventListener('submit', event => {
-    contactError.hidden = true;
+  contactForm.addEventListener('submit', async event => {
+    event.preventDefault();
     if (!email.value.trim() && !phone.value.trim()) {
-      event.preventDefault();
-      contactError.textContent = 'Proporciona al menos un medio de contacto: correo electrónico o teléfono.';
-      contactError.hidden = false;
+      contactDraft = {email: email.value, telefono: phone.value};
+      closeContactWithAlert('danger', 'No fue posible actualizar los datos de contacto. Inténtalo nuevamente.');
       return;
     }
-    if (!contactForm.reportValidity()) event.preventDefault();
+    if (!contactForm.reportValidity()) {
+      contactDraft = {email: email.value, telefono: phone.value};
+      closeContactWithAlert('danger', 'No fue posible actualizar los datos de contacto. Inténtalo nuevamente.');
+      return;
+    }
+    if (email.value.trim() === contactInitialValues.email && phone.value.trim() === contactInitialValues.telefono) {
+      contactDraft = {email: email.value, telefono: phone.value};
+      closeContactWithAlert('info', 'No se detectaron cambios en los datos de contacto.');
+      return;
+    }
+
+    setContactSaving(true);
+    try {
+      const response = await fetch(contactForm.action, {method: 'POST', body: new FormData(contactForm), headers: {'X-Requested-With': 'XMLHttpRequest', 'X-BI-Profile-Contact-Request': '1'}});
+      const result = await response.json();
+      if (result.code === 'success') {
+        contactInitialValues.email = email.value.trim();
+        contactInitialValues.telefono = phone.value.trim();
+        document.querySelector('[data-profile-contact-value="email"]').textContent = contactInitialValues.email || 'No registrado';
+        document.querySelector('[data-profile-contact-value="telefono"]').textContent = contactInitialValues.telefono || 'No registrado';
+        contactDraft = null;
+        closeContactWithAlert('success', 'Datos de contacto actualizados correctamente.');
+      } else if (result.code === 'no_changes') {
+        contactDraft = {email: email.value, telefono: phone.value};
+        closeContactWithAlert('info', 'No se detectaron cambios en los datos de contacto.');
+      } else {
+        contactDraft = {email: email.value, telefono: phone.value};
+        const errorMessage = result.message || 'No fue posible actualizar los datos de contacto. Inténtalo nuevamente.';
+        const visibleMessage = /contraseña/i.test(errorMessage) ? 'La contraseña actual es incorrecta. No se realizaron cambios.' : /correo/i.test(errorMessage) ? 'El correo electrónico ingresado no es válido. Verifica la información.' : /teléfono/i.test(errorMessage) ? 'El número de teléfono ingresado no es válido. Verifica la información.' : 'No fue posible actualizar los datos de contacto. Inténtalo nuevamente.';
+        closeContactWithAlert('danger', visibleMessage);
+      }
+    } catch (error) {
+      contactDraft = {email: email.value, telefono: phone.value};
+      closeContactWithAlert('danger', 'No fue posible actualizar los datos de contacto. Inténtalo nuevamente.');
+    } finally {
+      setContactSaving(false);
+    }
   });
 
   document.querySelectorAll('[data-password-target]').forEach(button => {
@@ -113,25 +187,47 @@
     });
   });
 
-  document.querySelectorAll('[data-no-clipboard]').forEach(input => {
-    ['copy', 'cut', 'paste'].forEach(eventName => input.addEventListener(eventName, event => event.preventDefault()));
-  });
-
   const passwordForm = document.getElementById('profilePasswordForm');
-  const passwordError = document.getElementById('profilePasswordError');
-  const passwordResult = document.getElementById('profilePasswordResult');
   const passwordSubmit = passwordForm.querySelector('[type="submit"]');
   const currentPassword = document.getElementById('profileCurrentPassword');
   const currentPasswordStatus = document.getElementById('profileCurrentPasswordStatus');
   const newPassword = document.getElementById('profileNewPassword');
   const confirmPassword = document.getElementById('profileConfirmPassword');
   const passwordMatch = document.getElementById('profilePasswordMatch');
+  const passwordInputWarning = document.getElementById('profilePasswordInputWarning');
+  const passwordProgressText = document.getElementById('profilePasswordProgressText');
+  const passwordProgressBar = document.getElementById('profilePasswordProgressBar');
+  let warningTimer = null;
+  let composingPassword = false;
+  const allowedPasswordCharacter = /^[A-Za-z0-9!@#$%^&*_-]$/;
+  const showPasswordInputWarning = () => {
+    if (!passwordInputWarning) return;
+    passwordInputWarning.textContent = 'Se quitaron caracteres no permitidos. Usa únicamente letras, números y los símbolos indicados.';
+    passwordInputWarning.hidden = false;
+    window.clearTimeout(warningTimer);
+    warningTimer = window.setTimeout(() => { passwordInputWarning.hidden = true; }, 4500);
+  };
+  const sanitizePasswordInput = input => {
+    if (!input || composingPassword) return;
+    const original = input.value;
+    const filtered = [...original].filter(character => allowedPasswordCharacter.test(character)).join('').slice(0, 20);
+    if (filtered !== original) {
+      const cursor = Math.min(input.selectionStart ?? filtered.length, filtered.length);
+      input.value = filtered;
+      input.setSelectionRange(cursor, cursor);
+      showPasswordInputWarning();
+    }
+  };
   const setRule = (name, isValid) => {
     const item = document.querySelector(`[data-password-rule="${name}"]`);
     if (!item) return;
-    item.classList.toggle('is-valid', isValid);
-    item.classList.toggle('is-invalid', !isValid);
-    item.setAttribute('aria-label', `${isValid ? 'Cumplido' : 'No cumplido'}: ${item.textContent.trim()}`);
+    const started = newPassword.value.length > 0;
+    const state = !started ? 'neutral' : (isValid ? 'valid' : 'invalid');
+    item.classList.remove('is-valid', 'is-invalid', 'is-neutral');
+    item.classList.add(`is-${state}`);
+    const icon = item.querySelector('[data-password-icon]');
+    if (icon) icon.className = `fa-solid ${state === 'valid' ? 'fa-circle-check' : state === 'invalid' ? 'fa-circle-xmark' : 'fa-circle'}`;
+    item.setAttribute('aria-label', `${!started ? 'Pendiente' : (isValid ? 'Cumplido' : 'No cumplido')}: ${item.textContent.trim()}`);
   };
   const updatePasswordRequirements = () => {
     const value = newPassword.value;
@@ -142,13 +238,25 @@
     setRule('symbol', /[!@#$%^&*_\-]/.test(value));
     setRule('charset', /^[A-Za-z\d!@#$%^&*_\-]*$/.test(value));
     updatePasswordMatch();
+    updatePasswordProgress();
   };
   const updatePasswordMatch = () => {
     const hasValues = newPassword.value.length > 0 && confirmPassword.value.length > 0;
     const matches = hasValues && newPassword.value === confirmPassword.value;
-    passwordMatch.classList.toggle('is-valid', matches);
-    passwordMatch.classList.toggle('is-invalid', !matches);
-    passwordMatch.textContent = matches ? 'La nueva contraseña coincide.' : 'La confirmación debe coincidir con la nueva contraseña.';
+    const state = !hasValues ? 'neutral' : (matches ? 'valid' : 'invalid');
+    passwordMatch.classList.remove('is-valid', 'is-invalid', 'is-neutral');
+    passwordMatch.classList.add(`is-${state}`);
+    const icon = passwordMatch.querySelector('[data-password-icon]');
+    if (icon) icon.className = `fa-solid ${state === 'valid' ? 'fa-circle-check' : state === 'invalid' ? 'fa-circle-xmark' : 'fa-circle'}`;
+    const message = passwordMatch.querySelector('[data-password-message]');
+    if (message) message.textContent = matches ? 'La nueva contraseña coincide.' : 'La confirmación debe coincidir con la nueva contraseña.';
+  };
+  const updatePasswordProgress = () => {
+    const validRules = [...document.querySelectorAll('[data-password-rule]')].filter(item => item.classList.contains('is-valid')).length;
+    const validMatch = passwordMatch.classList.contains('is-valid') ? 1 : 0;
+    const completed = validRules + validMatch;
+    if (passwordProgressText) passwordProgressText.textContent = `${completed} de 7 requisitos cumplidos`;
+    if (passwordProgressBar) passwordProgressBar.style.width = `${(completed / 7) * 100}%`;
   };
   const updateCurrentPasswordStatus = () => {
     const entered = currentPassword.value.length > 0;
@@ -160,21 +268,35 @@
   };
   currentPassword.addEventListener('input', updateCurrentPasswordStatus);
   updateCurrentPasswordStatus();
-  newPassword.addEventListener('input', updatePasswordRequirements);
-  confirmPassword.addEventListener('input', updatePasswordMatch);
+  const closePasswordWithAlert = (type, message) => {
+    const modalElement = document.getElementById('profilePasswordModal');
+    const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+    let rendered = false;
+    const afterClose = () => {
+      if (rendered) return;
+      rendered = true;
+      showProfileAlert(type, message);
+    };
+    modalElement.addEventListener('hidden.bs.modal', afterClose, {once: true});
+    modal.hide();
+    window.setTimeout(afterClose, 700);
+  };
+  [newPassword, confirmPassword].forEach(input => {
+    input.addEventListener('compositionstart', () => { composingPassword = true; });
+    input.addEventListener('compositionend', () => { composingPassword = false; sanitizePasswordInput(input); updatePasswordRequirements(); });
+    input.addEventListener('input', () => { sanitizePasswordInput(input); updatePasswordRequirements(); });
+  });
   passwordForm.addEventListener('submit', async event => {
-    passwordError.hidden = true;
-    passwordResult.hidden = true;
     const next = newPassword.value;
     const confirmation = confirmPassword.value;
     if (next !== confirmation) {
       event.preventDefault();
-      passwordError.textContent = 'La nueva contraseña y su repetición no coinciden.';
-      passwordError.hidden = false;
+      closePasswordWithAlert('danger', 'La nueva contraseña y su repetición no coinciden.');
       return;
     }
     if (!passwordForm.reportValidity()) {
       event.preventDefault();
+      closePasswordWithAlert('danger', 'Completa correctamente los datos de la contraseña.');
       return;
     }
 
@@ -192,35 +314,42 @@
       let message = 'No se pudo cambiar la contraseña debido a un error del sistema.';
       if (response.ok && result.success === true && result.code === 'success') {
         type = 'success';
-        message = 'La contraseña se ha cambiado exitosamente.';
+        message = 'La contraseña se cambió correctamente.';
         passwordForm.reset();
         updateCurrentPasswordStatus();
         updatePasswordRequirements();
       } else if (result.code === 'invalid_current_password') {
-        message = 'No se pudo cambiar la contraseña porque la contraseña actual es incorrecta.';
+        message = 'La contraseña actual es incorrecta. No se realizaron cambios.';
       } else if (result.code === 'system_error') {
         message = 'No se pudo cambiar la contraseña debido a un error del sistema.';
       } else if (result.code === 'validation_error' && typeof result.message === 'string') {
         message = result.message;
       }
-      passwordResult.className = `alert alert-${type} mb-0 mt-3`;
-      passwordResult.textContent = message;
-      passwordResult.hidden = false;
+      closePasswordWithAlert(type, message);
     } catch (error) {
-      passwordResult.className = 'alert alert-danger mb-0 mt-3';
-      passwordResult.textContent = 'No se pudo cambiar la contraseña debido a un error del sistema.';
-      passwordResult.hidden = false;
+      closePasswordWithAlert('danger', 'No se pudo cambiar la contraseña debido a un error del sistema.');
     } finally {
       passwordSubmit.disabled = false;
     }
   });
+  const resetPasswordModal = () => {
+    passwordForm.reset();
+    if (passwordInputWarning) passwordInputWarning.hidden = true;
+    window.clearTimeout(warningTimer);
+    passwordSubmit.disabled = false;
+    document.querySelectorAll('[data-password-target]').forEach(button => {
+      button.setAttribute('aria-label', `Mostrar ${document.getElementById(button.dataset.passwordTarget).labels[0].textContent.toLowerCase()}`);
+      button.title = 'Mostrar contraseña';
+      button.innerHTML = '<i class="fa-solid fa-eye" aria-hidden="true"></i>';
+      const input = document.getElementById(button.dataset.passwordTarget);
+      input.type = 'password';
+    });
+    updateCurrentPasswordStatus();
+    updatePasswordRequirements();
+  };
+  document.getElementById('profilePasswordModal')?.addEventListener('hidden.bs.modal', resetPasswordModal);
   updatePasswordRequirements();
 
-  const initializeProfilePopover = () => {
-    if (window.bootstrap?.Popover) bootstrap.Popover.getOrCreateInstance(document.getElementById('profileInfoButton'), {trigger: 'focus', container: 'body'});
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeProfilePopover, {once: true});
-  else initializeProfilePopover();
 })();
 </script>
 {% include 'includes/admin/inventory-bottom.twig' %}

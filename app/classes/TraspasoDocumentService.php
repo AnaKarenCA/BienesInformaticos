@@ -164,8 +164,9 @@ class TraspasoDocumentService
       $bien['fecha_documento']=$fechaBaja;
       $bien['fecha_retiro']=$fechaBaja;
       $camposBaja=self::camposBajaDesdeEventos($exp['eventos'],(int)$bien['id_bien'],(string)($bien['observaciones']??''));
-      $bien['traspaso_observaciones']=$camposBaja['observaciones'];
-      $bien['ccp_baja']=$camposBaja['ccp'];
+       $bien['traspaso_observaciones']=$camposBaja['observaciones'];
+       $bien['ccp_baja']=$camposBaja['ccp'];
+       $bien['perfil']=$camposBaja['perfil'];
       if (empty($line['ubicacion_sin_cambio']) && !empty($line['id_ubicacion_destino'])) {
         $bien['id_ubicacion'] = (int) $line['id_ubicacion_destino'];
         $bien['municipio'] = $line['municipio_destino'] ?? null;
@@ -245,8 +246,8 @@ class TraspasoDocumentService
       'direccion_area'=>self::nivelAdministrativo($u,'direccion_area'),'subdireccion'=>self::nivelAdministrativo($u,'subdireccion'),'departamento'=>self::nivelAdministrativo($u,'departamento'),
       'oficina'=>self::nivelAdministrativo($u,'oficina'),'codigo_ua'=>$b['codigo_ua']??null,'activo_generico'=>$b['activo_generico_nombre']??null,
       'grupo_activo'=>$b['grupo_nombre']??null,'activo_especifico'=>$b['activo_especifico_nombre']??null,'nombre_bien'=>$b['nombre_bien']??null,
-      'material'=>$b['material_nombre']??$b['material']??null,'marca'=>$b['marca_nombre']??null,'modelo'=>$b['modelo_nombre']??null,
-      'color'=>$b['color_nombre']??$b['color']??null,'estado_uso'=>$b['estado_nombre']??null,'serie'=>$b['numero_serie']??null,
+      'material'=>$b['material_nombre']??null,'marca'=>$b['marca_nombre']??null,'modelo'=>$b['modelo_nombre']??null,
+      'color'=>$b['color_nombre']??null,'estado_uso'=>$b['estado_nombre']??null,'serie'=>$b['numero_serie']??null,
       'caracteristicas'=>$b['caracteristicas']??null,'observaciones'=>$b['traspaso_observaciones']??null,
       'fecha_alta'=>$b['fecha_alta']??null,'fecha_adquisicion'=>$b['fecha_adquisicion']??null,'fecha_elaboracion'=>$b['fecha_elaboracion']??null,
       'fecha_asignacion'=>$r['fecha_asignacion']??$b['fecha_asignacion_actual']??null,
@@ -339,8 +340,8 @@ class TraspasoDocumentService
   /** Recupera la última edición documental de la baja para un bien. */
   public static function camposBajaDesdeEventos(array $eventos,int $bienId,string $observacionesPredeterminadas=''):array
   {
-    $campos=['ccp'=>'','observaciones'=>str_replace(["\r\n","\r"],"\n",$observacionesPredeterminadas)];
-    foreach($eventos as $evento){if(($evento['tipo_evento']??'')!=='EDICION_CCP_BAJA')continue;$meta=$evento['metadatos']??[];if((int)($meta['bien']??0)!==$bienId)continue;$campos['ccp']=str_replace(["\r\n","\r"],"\n",(string)($meta['ccp']??''));if(array_key_exists('observaciones',$meta))$campos['observaciones']=str_replace(["\r\n","\r"],"\n",(string)$meta['observaciones']);}
+    $campos=['ccp'=>'','perfil'=>'','observaciones'=>str_replace(["\r\n","\r"],"\n",$observacionesPredeterminadas)];
+    foreach($eventos as $evento){if(($evento['tipo_evento']??'')!=='EDICION_CCP_BAJA')continue;$meta=$evento['metadatos']??[];if((int)($meta['bien']??0)!==$bienId)continue;$campos['ccp']=str_replace(["\r\n","\r"],"\n",(string)($meta['ccp']??''));if(array_key_exists('perfil',$meta))$campos['perfil']=trim((string)$meta['perfil']);if(array_key_exists('observaciones',$meta))$campos['observaciones']=str_replace(["\r\n","\r"],"\n",(string)$meta['observaciones']);}
     return $campos;
   }
 

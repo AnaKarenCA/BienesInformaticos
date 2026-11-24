@@ -60,6 +60,7 @@ class bienesController extends InventoryController implements ControllerInterfac
       echo json_encode(['success' => true, 'results' => $resultados], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     } catch (Throwable $e) {
       http_response_code(500);
+      if (function_exists('logger')) logger('Buscador AJAX de unidades falló: ' . get_class($e) . ' - ' . $e->getMessage(), 'error');
       echo json_encode(['success' => false, 'message' => 'No fue posible consultar las Unidades Administrativas.'], JSON_UNESCAPED_UNICODE);
     }
   }
@@ -271,6 +272,12 @@ class bienesController extends InventoryController implements ControllerInterfac
         $this->guardarErroresFormulario($formId, $errores);
         throw new Exception('Revisa los identificadores seleccionados del bien.');
       }
+      $bienAnterior = $id ? BienModel::porId((int) $id, false) : [];
+      if ($id && !$bienAnterior) throw new Exception('El bien solicitado ya no existe.');
+      if ($id && (int) ($normalizedIds['id_unidad'] ?? 0) !== (int) ($bienAnterior['id_unidad'] ?? 0)) {
+        $this->guardarErroresFormulario($formId, [['field' => 'id_unidad', 'message' => 'La Unidad Administrativa no se modifica desde la edición del bien. Realiza un traspaso para cambiarla.']]);
+        throw new Exception('La Unidad Administrativa solo puede cambiarse mediante un traspaso.');
+      }
       $unidadSeleccionada = $normalizedIds['id_unidad'] ?? null;
       $unidad = $unidadSeleccionada ? CatalogoModel::unidadPorId((int) $unidadSeleccionada) : [];
       if (!$unidad || (int) ($unidad['id_unidad'] ?? 0) !== (int) $unidadSeleccionada) {
@@ -322,7 +329,6 @@ class bienesController extends InventoryController implements ControllerInterfac
       }
       $componentes = json_decode($_POST['componentes'] ?? '[]', true) ?: [];
       if (!is_array($componentes)) throw new Exception('Los componentes recibidos no son válidos.');
-      $bienAnterior = $id ? BienModel::porId((int) $id, false) : [];
       if (!$id) {
         $pdo = Db::connect(true);
         if (!$pdo->inTransaction()) {
@@ -350,7 +356,7 @@ class bienesController extends InventoryController implements ControllerInterfac
       $operationId = !empty($custodiaResultado['id_movimiento']) ? 'resguardo-mov-' . (int) $custodiaResultado['id_movimiento'] : null;
       $this->auditBienGuardado($id ? 'UPDATE_ASSET' : 'CREATE_ASSET', (int) $bienId, $bienAnterior, $bienPosterior, $pdo, $id ? 'Se actualizaron los datos del bien.' : 'Se registró el bien ' . (string) ($bienPosterior['clave_interna'] ?? '') . '.', $operationId);
       if ($transaccionAlta && $pdo->inTransaction()) $pdo->commit();
-      Flasher::success('El bien fue guardado correctamente.');
+      Flasher::success($id ? 'El bien fue actualizado correctamente.' : 'El bien fue guardado correctamente.');
       Redirect::to($id ? 'bienes' : 'bienes/detalle/' . $bienId);
     } catch (Exception $e) {
       if ($transaccionAlta && $pdo && $pdo->inTransaction()) $pdo->rollBack();

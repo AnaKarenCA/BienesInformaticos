@@ -12,6 +12,8 @@
   let active = false;
   let framePending = false;
   let attempt = 0;
+  let canvas = null;
+  let canvasContext = null;
 
   const setStatus = message => {
     if (status) status.textContent = message;
@@ -33,6 +35,41 @@
     stopCamera('Escaneo detenido. Puedes volver a iniciarlo o buscar el bien manualmente.');
   });
   window.addEventListener('pagehide', () => stopCamera());
+
+  const prepareQrReader = async () => {
+    if ('BarcodeDetector' in window && typeof BarcodeDetector === 'function') {
+      try {
+        const formats = typeof BarcodeDetector.getSupportedFormats === 'function'
+          ? await BarcodeDetector.getSupportedFormats()
+          : ['qr_code'];
+        if (formats.includes('qr_code')) {
+          return { type: 'native', detector: new BarcodeDetector({ formats: ['qr_code'] }) };
+        }
+      } catch (error) {
+        // Si el lector nativo falla, se intenta el decodificador alternativo local/cargado.
+      }
+    }
+
+    if (typeof window.jsQR === 'function') {
+      canvas = document.createElement('canvas');
+      canvasContext = canvas.getContext('2d', { willReadFrequently: true });
+      return { type: 'jsqr' };
+    }
+
+    return null;
+  };
+
+  const readWithJsQr = () => {
+    if (!canvas || !canvasContext || !video.videoWidth || !video.videoHeight) return '';
+    const maxWidth = 1280;
+    const scale = Math.min(1, maxWidth / video.videoWidth);
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    canvasContext.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const image = canvasContext.getImageData(0, 0, canvas.width, canvas.height);
+    const result = window.jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
+    return typeof result?.data === 'string' ? result.data.trim() : '';
+  };
 
   button.addEventListener('click', async () => {
     if (active) return;
@@ -64,24 +101,10 @@
       }
       stream = newStream;
 
-      let detector;
-      try {
-        if (!('BarcodeDetector' in window) || typeof BarcodeDetector !== 'function') {
-          stopCamera('La cámara está disponible, pero este navegador no incluye el lector QR compatible. Puedes buscar el bien manualmente con su Clave Interna, número de inventario, NIC/CEA o serie.');
-          return;
-        }
-        const formats = typeof BarcodeDetector.getSupportedFormats === 'function'
-          ? await BarcodeDetector.getSupportedFormats()
-          : ['qr_code'];
-        if (currentAttempt !== attempt) return;
-        if (!formats.includes('qr_code')) {
-          stopCamera('La cámara está disponible, pero este navegador no puede leer códigos QR. Puedes buscar el bien manualmente con su Clave Interna, número de inventario, NIC/CEA o serie.');
-          return;
-        }
-        detector = new BarcodeDetector({ formats: ['qr_code'] });
-      } catch (error) {
-        if (currentAttempt !== attempt) return;
-        stopCamera('La cámara está disponible, pero no se pudo preparar el lector QR en este navegador. Puedes buscar el bien manualmente con su Clave Interna, número de inventario, NIC/CEA o serie.');
+      const reader = await prepareQrReader();
+      if (currentAttempt !== attempt) return;
+      if (!reader) {
+        stopCamera('La cámara está disponible, pero este navegador no incluye un lector QR compatible. Puedes buscar el bien manualmente con su Clave Interna, número de inventario, NIC/CEA o serie.');
         return;
       }
       if (currentAttempt !== attempt) return;
@@ -97,8 +120,13 @@
         if (!active || !stream || framePending) return;
         framePending = true;
         try {
-          const codes = await detector.detect(video);
-          const value = codes.find(code => typeof code.rawValue === 'string' && code.rawValue.trim())?.rawValue.trim();
+          let value = '';
+          if (reader.type === 'native') {
+            const codes = await reader.detector.detect(video);
+            value = codes.find(code => typeof code.rawValue === 'string' && code.rawValue.trim())?.rawValue.trim() || '';
+          } else {
+            value = readWithJsQr();
+          }
           if (value) {
             stopCamera('Código leído. Buscando el bien…');
             const destination = new URL(form.action);

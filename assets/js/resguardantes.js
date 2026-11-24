@@ -93,8 +93,72 @@
   const modalElement = document.querySelector('#resguardanteModal');
   const form = document.querySelector('[data-resguardante-form]');
   if (!modalElement || !form) return;
+  // La vista de creación de traspasos tiene un flujo AJAX propio para
+  // asociar el nuevo resguardante a la UA destino y evitar doble envío.
+  if (document.querySelector('[data-transfer-create]')) return;
 
   const title = modalElement.querySelector('#resguardanteModalLabel');
+  const unitSearch = form.querySelector('[data-resguardante-unit-search]');
+  const unitHidden = form.querySelector('#resguardanteUnidad');
+  const unitResults = form.querySelector('#resguardanteUnidadResultados');
+  const unitStatus = form.querySelector('#resguardanteUnidadEstado');
+  if (unitSearch && unitHidden && unitResults) {
+    let unitSuggestions = [];
+    let unitLookupAbort = null;
+    let unitLookupTimer = null;
+    const closeUnitSuggestions = () => { unitResults.replaceChildren(); unitResults.classList.add('d-none'); unitSearch.setAttribute('aria-expanded', 'false'); };
+    const chooseUnit = unit => {
+      unitHidden.value = String(unit.id_unidad || '');
+      unitSearch.value = `${unit.codigo_ua || 'Sin código UA oficial'} - ${unit.nombre || ''}`;
+      unitSearch.classList.remove('is-invalid');
+      if (unitStatus) unitStatus.textContent = 'Unidad Administrativa seleccionada.';
+      closeUnitSuggestions();
+    };
+    const renderUnitSuggestions = items => {
+      unitSuggestions = items;
+      unitResults.replaceChildren();
+      if (!items.length) { closeUnitSuggestions(); if (unitStatus) unitStatus.textContent = 'No se encontraron unidades coincidentes.'; return; }
+      items.forEach((unit, index) => {
+        const option = document.createElement('button');
+        option.type = 'button'; option.className = 'list-group-item list-group-item-action text-start'; option.setAttribute('role', 'option'); option.id = `resguardanteUnidadOpcion${index}`;
+        const code = document.createElement('strong');
+        code.textContent = String(unit.codigo_ua || 'Sin código UA oficial');
+        const name = document.createElement('span');
+        name.className = 'd-block';
+        name.textContent = String(unit.nombre || '');
+        option.append(code, name);
+        option.addEventListener('mousedown', event => { event.preventDefault(); chooseUnit(unit); });
+        unitResults.append(option);
+      });
+      unitResults.classList.remove('d-none'); unitSearch.setAttribute('aria-expanded', 'true');
+      if (unitStatus) unitStatus.textContent = `${items.length} mejores coincidencia${items.length === 1 ? '' : 's'} disponible${items.length === 1 ? '' : 's'}.`;
+    };
+    const lookupUnits = async () => {
+      const term = unitSearch.value.trim();
+      unitHidden.value = '';
+      if (unitStatus) unitStatus.textContent = '';
+      if (!term) { closeUnitSuggestions(); return; }
+      if (unitLookupAbort) unitLookupAbort.abort();
+      unitLookupAbort = new AbortController();
+      try {
+        const url = new URL(unitSearch.dataset.searchUrl, window.location.origin);
+        url.searchParams.set('q', term); url.searchParams.set('limite', '3');
+        const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: unitLookupAbort.signal });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.ok === false) throw new Error(data.error || 'No fue posible consultar las unidades.');
+        renderUnitSuggestions(data.items || []);
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+        closeUnitSuggestions(); if (unitStatus) unitStatus.textContent = error.message || 'No fue posible consultar las unidades.';
+      }
+    };
+    unitSearch.addEventListener('input', () => { clearTimeout(unitLookupTimer); unitLookupTimer = setTimeout(lookupUnits, 180); });
+    unitSearch.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' && unitSuggestions.length) { event.preventDefault(); unitResults.querySelectorAll('[role="option"]')[0]?.focus(); }
+      if (event.key === 'Escape') closeUnitSuggestions();
+    });
+    document.addEventListener('click', event => { if (!form.contains(event.target)) closeUnitSuggestions(); });
+  }
   const alertBox = document.createElement('div');
   alertBox.className = 'alert alert-danger d-none mx-3 mt-3';
   alertBox.setAttribute('role', 'alert');
@@ -121,6 +185,7 @@
       form.querySelector('#resguardantePaterno').value = trigger.dataset.paterno || '';
       form.querySelector('#resguardanteMaterno').value = trigger.dataset.materno || '';
       form.querySelector('#resguardanteUnidad').value = trigger.dataset.unidad || '';
+      if (unitSearch) unitSearch.value = `${trigger.dataset.unidadCodigo || 'Sin código UA oficial'} - ${trigger.dataset.unidadNombre || ''}`;
     } else {
       title.textContent = 'Agregar resguardante';
       const unit = form.querySelector('#resguardanteUnidad');

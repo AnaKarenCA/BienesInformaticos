@@ -31,9 +31,9 @@
     const renderPagination = meta => {
       if (!paginationHost || !meta) return;
       paginationHost.replaceChildren();
-      if (Number(meta.pages || 1) <= 1) return;
+      if (Number(meta.total || 0) <= 0) return;
       const nav = document.createElement('nav'); nav.className = 'app-pagination d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3';
-      const label = document.createElement('small'); label.className = 'text-muted'; label.textContent = `Mostrando ${meta.from || 0}–${meta.to || 0} de ${meta.total || 0} bienes`;
+      const label = document.createElement('small'); label.className = 'text-muted'; label.textContent = `Página ${meta.page || 1} de ${meta.pages || 1} · Mostrando ${meta.from || 0}–${meta.to || 0} de ${meta.total || 0} bienes`;
       const list = document.createElement('ul'); list.className = 'pagination pagination-sm mb-0';
       const add = (text, target, disabled = false, active = false) => { const li = document.createElement('li'); li.className = `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`; const button = document.createElement('button'); button.type = 'button'; button.className = 'page-link'; button.textContent = text; button.disabled = disabled; if (active) button.setAttribute('aria-current', 'page'); button.addEventListener('click', () => updateResults(true, target)); li.append(button); list.append(li); };
       add('« Anterior', Number(meta.page) - 1, Number(meta.page) <= 1); (meta.links || []).forEach(item => item.ellipsis ? (() => { const li = document.createElement('li'); li.className = 'page-item disabled'; li.innerHTML = '<span class="page-link">…</span>'; list.append(li); })() : add(String(item.page), item.page, false, item.active)); add('Siguiente »', Number(meta.page) + 1, Number(meta.page) >= Number(meta.pages)); nav.append(label, list); paginationHost.append(nav);
@@ -64,6 +64,13 @@
         if (error.name !== 'AbortError') console.error(error);
       }
     };
+    paginationHost?.addEventListener('click', event => {
+      const control = event.target.closest('[data-record-page]');
+      if (!control || control.disabled || control.getAttribute('aria-disabled') === 'true') return;
+      event.preventDefault();
+      const page = Number(control.dataset.recordPage);
+      if (Number.isInteger(page) && page > 0) updateResults(true, page);
+    });
     queryInput?.addEventListener('input', () => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => updateResults(), 300);
@@ -88,6 +95,202 @@
   });
   document.querySelector('[data-print-ci]')?.addEventListener('click', () => window.print());
   document.querySelectorAll('[data-print-qr]').forEach(button => button.addEventListener('click', () => window.print()));
+
+  const exportForm = document.querySelector('[data-inventory-export-form]');
+  if (exportForm) {
+    const typeSelect = exportForm.querySelector('[data-report-type]');
+    const formatSelect = exportForm.querySelector('[data-report-format]');
+    const advanced = exportForm.querySelector('[data-report-advanced]');
+    const description = exportForm.querySelector('[data-report-description]');
+    const exportModal = exportForm.closest('#exportInventoryModal');
+    const submitButton = exportForm.querySelector('[data-report-submit]');
+    let previousType = typeSelect?.value || 'general';
+    const descriptions = {
+      general: 'Incluye todos los bienes dentro del alcance autorizado. Puedes aplicar filtros adicionales si lo necesitas.',
+      unidad: 'Genera un reporte de los bienes pertenecientes a una unidad administrativa.',
+      resguardante: 'Consulta los bienes que se encuentran bajo el resguardo vigente de una persona.',
+      tipo: 'Filtra los bienes por activo genérico, grupo o activo específico.',
+      estado: 'Consulta todos los bienes, únicamente activos o únicamente inactivos.'
+    };
+    const simpleFilterSlot = exportForm.querySelector('[data-report-simple-filter]');
+    const advancedGrid = exportForm.querySelector('[data-report-advanced-grid]');
+    const summary = exportForm.querySelector('[data-report-summary]');
+    const summaryItems = exportForm.querySelector('[data-report-summary-items]');
+    const updateSummary = () => {
+      if (!summary || !summaryItems) return;
+      summaryItems.replaceChildren();
+      const labels = { unidad: 'Unidad administrativa', resguardante: 'Resguardante', generico: 'Activo genérico', grupo: 'Grupo de activo', tipo: 'Activo específico' };
+      exportForm.querySelectorAll('[data-report-id]').forEach(hidden => {
+        if (!hidden.value || !labels[hidden.dataset.reportId]) return;
+        const chip = document.createElement('span'); chip.className = 'report-filter-chip';
+        const input = exportForm.querySelector(`[data-report-search="${hidden.dataset.reportId}"]`);
+        chip.textContent = `${labels[hidden.dataset.reportId]}: ${input?.value || 'Seleccionado'}`; summaryItems.append(chip);
+      });
+      const state = exportForm.querySelector('[data-report-filter="estado"] select');
+      if (state?.value) { const chip = document.createElement('span'); chip.className = 'report-filter-chip'; chip.textContent = `Estado: ${state.value === '1' ? 'Activos' : 'Inactivos'}`; summaryItems.append(chip); }
+      summary.classList.toggle('d-none', !summaryItems.children.length);
+    };
+    const updateReportFields = () => {
+      const type = typeSelect?.value || 'general';
+      const fields = [...exportForm.querySelectorAll('[data-report-filter]')];
+      const target = advanced?.open ? advancedGrid : simpleFilterSlot;
+      const simpleVisible = type === 'tipo' ? new Set(['generico', 'grupo', 'tipo']) : new Set([type]);
+      if (simpleFilterSlot) simpleFilterSlot.dataset.reportMode = type;
+      fields.forEach(field => {
+        if (target) target.appendChild(field);
+        field.classList.toggle('d-none', !advanced?.open && !simpleVisible.has(field.dataset.reportFilter));
+      });
+      if (description) {
+        const tooltipText = descriptions[type] || descriptions.general;
+        description.setAttribute('data-bs-title', tooltipText);
+        description.setAttribute('aria-label', `Información sobre ${typeSelect?.selectedOptions?.[0]?.textContent || 'el tipo de reporte'}`);
+        const tooltip = window.bootstrap?.Tooltip?.getInstance(description);
+        if (tooltip) {
+          tooltip.dispose();
+          window.bootstrap.Tooltip.getOrCreateInstance(description, { trigger: 'hover focus click', container: 'body', boundary: 'viewport' });
+        }
+      }
+      if (type !== previousType) {
+        exportForm.querySelectorAll('[data-report-search]').forEach(input => { input.value = ''; input.setAttribute('aria-expanded', 'false'); });
+        exportForm.querySelectorAll('[data-report-id]').forEach(input => { input.value = ''; });
+        exportForm.querySelectorAll('[data-report-results]').forEach(list => { list.hidden = true; list.replaceChildren(); });
+        exportForm.querySelectorAll('[data-report-error]').forEach(error => { error.textContent = ''; });
+        exportForm.querySelectorAll('[data-report-status]').forEach(status => { status.textContent = 'Escribe al menos dos caracteres para buscar.'; });
+        previousType = type;
+      }
+      updateSummary();
+    };
+    typeSelect?.addEventListener('change', updateReportFields);
+    advanced?.addEventListener('toggle', updateReportFields);
+    updateReportFields();
+
+    const searchUrl = `${window.Bee?.url || '/BienesInformaticos1/'}reportes/buscar-catalogo/`;
+    exportForm.querySelectorAll('[data-report-search]').forEach(input => {
+      const kind = input.dataset.reportSearch;
+      const results = exportForm.querySelector(`[data-report-results="${kind}"]`);
+      const hidden = exportForm.querySelector(`[data-report-id="${kind}"]`);
+      const error = exportForm.querySelector(`[data-report-error="${kind}"]`);
+      const status = exportForm.querySelector(`[data-report-status="${kind}"]`);
+      let timer; let request; let activeIndex = -1;
+      const close = () => { if (results) { results.hidden = true; results.replaceChildren(); } input.setAttribute('aria-expanded', 'false'); activeIndex = -1; };
+      const select = item => { input.value = item.label; hidden.value = String(item.id); close(); if (error) error.textContent = ''; status.textContent = `Seleccionada: ${item.label}`; status.classList.add('text-success'); if (kind === 'generico' || kind === 'grupo') { const childKinds = kind === 'generico' ? ['grupo', 'tipo'] : ['tipo']; childKinds.forEach(child => { exportForm.querySelector(`[data-report-search="${child}"]`).value = ''; exportForm.querySelector(`[data-report-id="${child}"]`).value = ''; }); } updateSummary(); };
+      const render = items => {
+        results.replaceChildren(); activeIndex = -1;
+        items.forEach(item => { const option = document.createElement('button'); option.type = 'button'; option.className = 'list-group-item list-group-item-action'; option.setAttribute('role', 'option'); option.textContent = item.label; option.addEventListener('click', () => select(item)); results.append(option); });
+        results.hidden = items.length === 0; input.setAttribute('aria-expanded', items.length ? 'true' : 'false');
+      };
+      const query = async () => {
+        const term = input.value.trim(); hidden.value = ''; status.classList.remove('text-success'); status.textContent = term.length === 0 ? 'Mostrando sugerencias…' : (term.length < 2 ? 'Escribe al menos dos caracteres para buscar.' : 'Buscando…'); if (term.length === 1) return close();
+        request?.abort(); request = new AbortController();
+        try {
+          const params = new URLSearchParams({ q: term });
+          ['unidad', 'generico', 'grupo'].forEach(parent => { const value = exportForm.querySelector(`[data-report-id="${parent}"]`)?.value; if (value) params.set(parent, value); });
+          const response = await fetch(`${searchUrl}${encodeURIComponent(kind)}?${params}`, { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, signal: request.signal });
+          const contentType = response.headers.get('content-type') || '';
+          if (!response.ok || !contentType.includes('application/json')) throw new Error(`HTTP_${response.status}`);
+          const data = await response.json(); if (input.value.trim() !== term) return;
+          const items = (data.results || []).map(row => kind === 'unidad' ? { id: row.id_unidad, label: `${row.codigo_ua || 'Sin código'} — ${row.nombre}` } : kind === 'resguardante' ? { id: row.id_resguardante, label: `${row.nombre_completo} — ${row.csp || 'Sin identificador'}` } : kind === 'generico' ? { id: row.id_activo_generico, label: row.nombre } : kind === 'grupo' ? { id: row.id_grupo_activo, label: `${row.nombre} — ${row.generico_nombre}` } : { id: row.id, label: `${row.nombre} — ${row.grupo_nombre || row.generico_nombre || 'Sin clasificación'}` });
+          render(items); if (!items.length) { status.textContent = data.message || 'No se encontraron coincidencias.'; } else { status.textContent = `${items.length} coincidencia${items.length === 1 ? '' : 's'} encontrada${items.length === 1 ? '' : 's'}. Selecciona una.`; }
+        } catch (err) { if (err.name !== 'AbortError') { status.textContent = ''; error.textContent = 'No fue posible consultar coincidencias. Inténtalo nuevamente.'; console.error('Buscador de reportes', kind, err); } }
+      };
+      input.addEventListener('input', () => { clearTimeout(timer); hidden.value = ''; updateSummary(); timer = setTimeout(query, 250); });
+      input.addEventListener('focus', () => { if (!input.value.trim()) { clearTimeout(timer); timer = setTimeout(query, 0); } });
+      input.addEventListener('keydown', event => { const options = [...(results?.querySelectorAll('[role="option"]') || [])]; if (event.key === 'Escape') return close(); if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); activeIndex = Math.max(0, Math.min(options.length - 1, activeIndex + (event.key === 'ArrowDown' ? 1 : -1))); options.forEach((option, index) => option.classList.toggle('active', index === activeIndex)); } if (event.key === 'Enter' && options[activeIndex]) { event.preventDefault(); options[activeIndex].click(); } });
+      document.addEventListener('click', event => { if (!input.contains(event.target) && !results?.contains(event.target)) close(); });
+    });
+    exportForm.querySelector('[data-report-filter="estado"] select')?.addEventListener('change', updateSummary);
+    let reportRequestActive = false;
+    const updateSubmitButton = () => {
+      if (!submitButton || reportRequestActive) return;
+      const format = formatSelect?.value || '';
+      submitButton.disabled = !format;
+      submitButton.innerHTML = format === 'excel'
+        ? '<i class="fa-solid fa-file-excel me-1" aria-hidden="true"></i><span>Generar Excel</span>'
+        : format === 'pdf'
+          ? '<i class="fa-solid fa-file-pdf me-1" aria-hidden="true"></i><span>Generar PDF</span>'
+          : '<i class="fa-solid fa-file-export me-1" aria-hidden="true"></i><span>Generar archivo</span>';
+    };
+    const restoreSubmitButton = () => {
+      if (!submitButton || reportRequestActive) return;
+      submitButton.disabled = false;
+      updateSubmitButton();
+    };
+    const showReportMessage = (message, type = 'error') => {
+      if (window.toastr && typeof window.toastr[type] === 'function') {
+        window.toastr[type](message);
+        return;
+      }
+      const generalError = exportForm.querySelector('[data-report-error-general]');
+      if (!generalError) return;
+      generalError.textContent = message;
+      generalError.classList.toggle('alert-success', type === 'success');
+      generalError.classList.toggle('alert-danger', type !== 'success');
+      generalError.classList.remove('d-none');
+    };
+    exportModal?.addEventListener('shown.bs.modal', restoreSubmitButton);
+    exportModal?.addEventListener('hidden.bs.modal', () => { if (formatSelect) formatSelect.value = ''; restoreSubmitButton(); });
+    formatSelect?.addEventListener('change', updateSubmitButton);
+    updateSubmitButton();
+    description?.addEventListener('keydown', event => { if (event.key === 'Escape') window.bootstrap?.Tooltip?.getInstance(description)?.hide(); });
+    exportForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (reportRequestActive) return;
+      const type = typeSelect?.value || 'general'; const format = formatSelect?.value || ''; const hidden = exportForm.querySelector(`[data-report-id="${type}"]`); const error = exportForm.querySelector(`[data-report-error="${type}"]`); const generalError = exportForm.querySelector('[data-report-error-general]');
+      generalError?.classList.add('d-none'); if (error) error.textContent = '';
+      if (!format) { if (generalError) { generalError.textContent = 'Selecciona PDF o Excel antes de generar el archivo.'; generalError.classList.remove('d-none'); } return; }
+      const dateFrom = exportForm.querySelector('[data-report-date-from]')?.value || '';
+      const dateTo = exportForm.querySelector('[data-report-date-to]')?.value || '';
+      if (dateFrom && dateTo && dateFrom > dateTo) { if (generalError) { generalError.textContent = 'La fecha inicial no puede ser posterior a la fecha final.'; generalError.classList.remove('d-none'); } return; }
+      const tipoValido = type !== 'tipo' || Boolean(
+        exportForm.querySelector('[data-report-id="tipo"]')?.value
+        || exportForm.querySelector('[data-report-id="grupo"]')?.value
+        || exportForm.querySelector('[data-report-id="generico"]')?.value
+      );
+      if (['unidad', 'resguardante'].includes(type) && !hidden?.value) { if (error) error.textContent = 'Selecciona una opción válida de la lista.'; return; }
+      if (type === 'tipo' && !tipoValido) { if (error) error.textContent = 'Selecciona un activo específico, grupo o activo genérico válido.'; return; }
+
+      reportRequestActive = true;
+      if (submitButton) { submitButton.disabled = true; submitButton.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-1" aria-hidden="true"></i><span>Generando ${format === 'excel' ? 'Excel' : 'PDF'}...</span>`; }
+      try {
+        const params = new URLSearchParams(new FormData(exportForm));
+        const reportUrl = new URL(exportForm.action, window.location.href);
+        reportUrl.search = params.toString();
+        const response = await fetch(reportUrl, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { Accept: 'application/pdf, application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (!response.ok || contentType.includes('text/html')) {
+          let message = `No fue posible generar ${format === 'excel' ? 'el archivo Excel' : 'el PDF'}. Inténtalo nuevamente.`;
+          if (contentType.includes('application/json')) {
+            const payload = await response.json().catch(() => ({}));
+            message = payload.message || message;
+          }
+          throw new Error(message);
+        }
+        const validFile = format === 'excel'
+          ? contentType.includes('spreadsheetml') || contentType.includes('application/vnd.ms-excel') || contentType.includes('application/octet-stream')
+          : contentType.includes('application/pdf');
+        if (!validFile) throw new Error(`El servidor no devolvió un archivo ${format === 'excel' ? 'Excel' : 'PDF'} válido.`);
+        const blob = await response.blob();
+        const disposition = response.headers.get('content-disposition') || '';
+        const match = disposition.match(/filename\*?=(?:UTF-8''|\")?([^;\"]+)/i);
+        const filename = match?.[1] ? decodeURIComponent(match[1].trim()) : 'Inventario.pdf';
+        const objectUrl = URL.createObjectURL(blob);
+        const download = document.createElement('a');
+        download.href = objectUrl; download.download = filename; download.rel = 'noopener';
+        document.body.append(download); download.click(); download.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        showReportMessage(`${format === 'excel' ? 'Excel' : 'PDF'} generado correctamente.`, 'success');
+      } catch (requestError) {
+        if (requestError.name !== 'AbortError') showReportMessage(requestError.message || `No fue posible generar ${format === 'excel' ? 'el archivo Excel' : 'el PDF'}. Inténtalo nuevamente.`);
+      } finally {
+        reportRequestActive = false;
+        restoreSubmitButton();
+      }
+    });
+  }
 
   const form = document.querySelector('#bienForm');
   if (!form) return;

@@ -4,14 +4,42 @@ class ReporteModel extends Model
 {
   public static function inventarioHtml(array $bienes, string $titulo = 'Inventario de bienes informáticos'): string
   {
+    $e = static fn($value): string => htmlspecialchars(trim((string) ($value ?? '')) !== '' ? trim((string) $value) : '—', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $fecha = static fn($value): string => ($value !== null && trim((string) $value) !== '') ? htmlspecialchars(substr((string) $value, 0, 10), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : '—';
     $filas = '';
     foreach ($bienes as $bien) {
-      $marcaModelo = !empty($bien['marca_nombre'])
-        ? '<strong>' . htmlspecialchars(mb_strtoupper($bien['marca_nombre'], 'UTF-8')) . '</strong>' . (!empty($bien['modelo_nombre']) ? '<br><small>' . htmlspecialchars($bien['modelo_nombre']) . '</small>' : '')
-        : '';
-      $filas .= '<tr><td>' . htmlspecialchars($bien['clave_interna'] ?? '') . '</td><td>' . htmlspecialchars($bien['numero_inventario'] ?? '') . '</td><td>' . htmlspecialchars(mb_convert_case($bien['nombre_bien'], MB_CASE_TITLE, 'UTF-8')) . '</td><td>' . $marcaModelo . '</td><td>' . htmlspecialchars($bien['numero_serie'] ?? '') . '</td><td>' . htmlspecialchars(mb_convert_case($bien['unidad_nombre'], MB_CASE_TITLE, 'UTF-8')) . '</td></tr>';
+      $resguardante = trim((string) ($bien['resguardante_nombre'] ?? ''));
+      $codigoUnidad = trim((string) ($bien['codigo_ua'] ?? ''));
+      $nicClass = mb_strlen((string) ($bien['nic_cea'] ?? ''), 'UTF-8') > 12 ? 'code-wrap' : 'code-nowrap';
+      $inventarioClass = mb_strlen((string) ($bien['numero_inventario'] ?? ''), 'UTF-8') > 14 ? 'code-wrap' : 'code-nowrap';
+      $serieClass = mb_strlen((string) ($bien['numero_serie'] ?? ''), 'UTF-8') > 16 ? 'code-wrap' : 'code-nowrap';
+      $unidadClass = mb_strlen($codigoUnidad, 'UTF-8') > 18 ? 'code-wrap' : 'code-nowrap';
+      $resguardanteClass = mb_strlen($resguardante, 'UTF-8') > 24 ? 'name-wrap' : 'name-nowrap';
+      $filas .= '<tr>'
+        . '<td class="center code-nowrap">' . $fecha($bien['fecha_registro'] ?? null) . '</td>'
+        . '<td class="center ' . $nicClass . '">' . $e($bien['nic_cea'] ?? null) . '</td>'
+        . '<td class="center ' . $inventarioClass . '">' . $e($bien['numero_inventario'] ?? null) . '</td>'
+        . '<td class="center ' . $serieClass . '">' . $e($bien['numero_serie'] ?? null) . '</td>'
+        . '<td class="center asset-cell">' . $e($bien['activo_especifico_nombre'] ?? null) . '</td>'
+        . '<td class="center ' . $resguardanteClass . '">' . ($resguardante !== '' ? $e($resguardante) : 'Sin resguardante') . '</td>'
+        . '<td class="center ' . $unidadClass . '">' . ($codigoUnidad !== '' ? $e($codigoUnidad) : 'Sin código') . '</td>'
+        . '<td class="center code-nowrap"><span class="estatus">' . ((int) ($bien['activo'] ?? 0) === 1 ? 'Activo' : 'Inactivo') . '</span></td>'
+        . '</tr>';
     }
-    return '<style>body{font:12px Arial;color:#333}h1{color:#680000}table{width:100%;border-collapse:collapse}th{background:#680000;color:#fff}th,td{padding:7px;border:1px solid #ddd;text-align:left}td small{font-size:10px}</style><h1>' . htmlspecialchars($titulo) . '</h1><table><thead><tr><th>CI</th><th>Número de inventario de Control Interno</th><th>Bien</th><th>Marca / Modelo</th><th>Serie</th><th>Unidad Administrativa</th></tr></thead><tbody>' . $filas . '</tbody></table>';
+    return '<!doctype html><html lang="es"><head><meta charset="utf-8"><style>'
+      . '@page{size:letter portrait;margin:1.25cm .75cm 1.45cm}'
+      . 'body{font-family:Arial,sans-serif;font-size:8.2px;font-weight:400;line-height:1.18;color:#000;margin:0;text-transform:uppercase}'
+      . 'h1{font-size:16px;font-weight:400;color:#000;text-align:center;margin:0 0 7px;text-transform:uppercase}'
+      . 'table{width:100%;border-collapse:collapse;table-layout:fixed}'
+      . 'thead{display:table-header-group}tr{page-break-inside:avoid}'
+      . 'th:nth-child(1),td:nth-child(1){width:10%}th:nth-child(2),td:nth-child(2){width:8%}th:nth-child(3),td:nth-child(3){width:11%}th:nth-child(4),td:nth-child(4){width:13%}th:nth-child(5),td:nth-child(5){width:18%}th:nth-child(6),td:nth-child(6){width:23%}th:nth-child(7),td:nth-child(7){width:11%}th:nth-child(8),td:nth-child(8){width:6%}'
+      . 'th{background:#fff;color:#000;font-size:7.7px;font-weight:400;text-align:center;vertical-align:middle;line-height:1.12}'
+      . 'th,td{border:.5pt solid #000;padding:2.5px 2px;font-weight:400;color:#000;text-align:center;vertical-align:middle;overflow-wrap:break-word;word-wrap:break-word;text-transform:uppercase}'
+      . 'th{vertical-align:middle}.center,.left{text-align:center}.code-nowrap,.name-nowrap{white-space:nowrap;overflow-wrap:normal;word-break:normal}.code-wrap,.name-wrap{white-space:normal;overflow-wrap:anywhere;word-break:normal}.asset-cell{white-space:normal;overflow-wrap:break-word;word-break:normal}.estatus{font-weight:400}'
+      . '</style></head><body><h1>Bienes</h1>'
+      . '<table><colgroup><col style="width:10%"><col style="width:8%"><col style="width:11%"><col style="width:13%"><col style="width:18%"><col style="width:23%"><col style="width:11%"><col style="width:6%"></colgroup><thead><tr>'
+      . '<th>Fecha de registro</th><th>CEA</th><th>Inventario</th><th>Serie</th><th>Activo específico</th><th>Resguardante</th><th>Dependencia</th><th>Estatus</th>'
+      . '</tr></thead><tbody>' . $filas . '</tbody></table></body></html>';
   }
 
   /** Ficha imprimible construida con datos vigentes y la jerarquía relacional del bien. */

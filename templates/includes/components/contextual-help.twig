@@ -1,0 +1,6 @@
+{# Ayuda contextual: question (cómo), info (significado) o tip (consejo). #}
+{% set helpType = type|default('question') %}
+{% set helpText = text|default('Información adicional') %}
+{% set helpLabel = label|default(helpType == 'info' ? 'Información' : (helpType == 'tip' ? 'Consejo' : 'Ayuda')) %}
+{% set helpIcon = helpType == 'info' ? 'fa-circle-info' : (helpType == 'warning' ? 'fa-circle-exclamation' : (helpType == 'tip' ? 'fa-lightbulb' : 'fa-circle-question')) %}
+<button type="button" class="bi-context-help bi-context-help--{{ helpType }} {{ extra_class|default('') }}" data-bi-context-help data-bs-toggle="tooltip" data-bs-trigger="hover focus click" data-bs-placement="{{ placement|default('top') }}" data-bs-title="{{ helpText }}" aria-label="{{ helpLabel }}"><i class="fa-solid {{ helpIcon }}" aria-hidden="true"></i><span class="visually-hidden">{{ helpLabel }}</span></button>

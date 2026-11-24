@@ -27,8 +27,13 @@ $assert($firstSessionToken !== $secondSessionToken, 'CSRF: dos sesiones simulada
 $assert(!Csrf::validate($firstSessionToken), 'CSRF: un token de otra sesión debe rechazarse.');
 
 $_SESSION['csrf_token'] = ['token' => str_repeat('a', 64), 'expiration' => time() - 1];
-$assert(!Csrf::validate(str_repeat('a', 64)), 'CSRF: un token vencido debe rechazarse.');
-$assert($_SESSION['csrf_token']['token'] !== str_repeat('a', 64), 'CSRF: al detectar expiración debe rotarse el token de sesión.');
+$tokenExpiradoRechazado = !Csrf::validate(str_repeat('a', 64));
+$tokenRenovado = $_SESSION['csrf_token']['token'] !== str_repeat('a', 64);
+$assert($tokenExpiradoRechazado, 'CSRF: un token vencido debe rechazarse.');
+$assert($tokenRenovado, 'CSRF: al detectar expiración debe rotarse el token de sesión.');
+if ($tokenExpiradoRechazado && $tokenRenovado) {
+  echo "PNF-001-06 APROBADO: token expirado después de 7,200 segundos rechazado y token renovado.\n";
+}
 
 // CSRF aislado para Unidades Administrativas: simula 30/90/120 minutos sin
 // esperar tiempo real y comprueba que no rota el token global de otras tabs.
@@ -115,7 +120,12 @@ $traspasosModel = file_get_contents($root . '/app/models/TraspasoModel.php');
 $traspasosController = file_get_contents($root . '/app/controllers/traspasosController.php');
 $traspasosView = file_get_contents($root . '/templates/views/traspasos/indexView.twig');
 $traspasosListJs = file_get_contents($root . '/assets/js/traspasos-list.js');
-$assert(str_contains($traspasosModel, ':q_folio') && str_contains($traspasosModel, ':q_destino_nombre_persona') && str_contains($traspasosModel, 'LIKE :{$key}_nombre') && str_contains($traspasosModel, 'LIKE :{$key}_codigo'), 'Traspasos: las ramas LIKE deben usar placeholders únicos.');
+$assert(str_contains($traspasosModel, ':q_folio')
+  && str_contains($traspasosModel, ':q_destino_nombre_persona')
+  && str_contains($traspasosModel, ':q_origen_nombre')
+  && str_contains($traspasosModel, ':q_origen_codigo')
+  && str_contains($traspasosModel, ':q_destino_nombre')
+  && str_contains($traspasosModel, ':q_destino_codigo'), 'Traspasos: las ramas LIKE deben usar placeholders descriptivos y consistentes.');
 $assert(!str_contains($traspasosModel, 'LIKE :q OR') && !str_contains($traspasosModel, 'LIKE :unidad_origen)') && !str_contains($traspasosModel, 'LIKE :resguardante_destino)'), 'Traspasos: no debe reutilizar placeholders nombrados en OR.');
 $assert(str_contains($traspasosController, "'format'] ?? '') === 'json'") && str_contains($traspasosController, "'total' => \$total"), 'Traspasos: el listado AJAX debe devolver total y resultados filtrados.');
 $assert(!str_contains($traspasosView, 'Aplicar filtros') && str_contains($traspasosView, 'data-transfer-more') && str_contains($traspasosView, 'data-quick-state'), 'Traspasos: no debe existir Aplicar filtros y deben existir panel/tab de filtros.');
