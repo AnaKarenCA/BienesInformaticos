@@ -56,8 +56,15 @@ class userModel extends Model {
     $permissions = array_values(array_filter($permissions, static fn($permission) => !in_array((string) ($permission['slug'] ?? ''), $legacySlugs, true)));
     foreach ($permissions as &$permission) $permission['id'] = (int) $permission['id'];
     unset($permission);
+    $rolePermissionRows = parent::query('SELECT id_role, id_permiso FROM bee_roles_permisos') ?: [];
+    $permissionsByRole = [];
+    foreach ($rolePermissionRows as $relation) {
+      $roleId = (int) ($relation['id_role'] ?? 0);
+      if ($roleId <= 0) continue;
+      $permissionsByRole[$roleId][] = (int) ($relation['id_permiso'] ?? 0);
+    }
     foreach ($roles as &$role) {
-      $role['permisos_ids'] = array_map('intval', array_column(parent::query('SELECT id_permiso FROM bee_roles_permisos WHERE id_role = :id', ['id' => $role['id']]) ?: [], 'id_permiso'));
+      $role['permisos_ids'] = $permissionsByRole[(int) $role['id']] ?? [];
       $permissionSlugs = [];
       foreach ($permissions as $permission) {
         if (in_array((int) $permission['id'], $role['permisos_ids'], true)) $permissionSlugs[] = (string) $permission['slug'];

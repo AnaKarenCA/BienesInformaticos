@@ -1,0 +1,20 @@
+{
+  "caso": "PNF-006",
+  "fecha": "2026-11-25T16:14:02.754Z",
+  "resultado": "CONFIRMAR SI PLAYWRIGHT FINALIZA CON 12 PASSED",
+  "evidencias": [
+    "PNF-006-01.png",
+    "PNF-006-02.png",
+    "PNF-006-03.png",
+    "PNF-006-04.png",
+    "PNF-006-05.png",
+    "PNF-006-06.png",
+    "PNF-006-07.png",
+    "PNF-006-08.png",
+    "PNF-006-09.png",
+    "PNF-006-10.png",
+    "PNF-006-11.png",
+    "PNF-006-11.txt",
+    "PNF-006-12.txt"
+  ]
+}

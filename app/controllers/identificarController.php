@@ -43,7 +43,10 @@ class identificarController extends InventoryController implements ControllerInt
     $coincidencias = $qrBien ? [$qrBien] : ($consulta !== '' ? BienModel::identificarCoincidencias($consulta) : []);
     if (count($coincidencias) === 1 && !empty($coincidencias[0]['id_bien'])) {
       $detalleIdentificado = BienModel::porId((int) $coincidencias[0]['id_bien']);
-      if ($detalleIdentificado) $coincidencias[0] = $detalleIdentificado;
+      if ($detalleIdentificado) {
+        $detalleIdentificado['revision_resumen'] = RevisionModel::resumenBien((int) $detalleIdentificado['id_bien']);
+        $coincidencias[0] = $detalleIdentificado;
+      }
     }
     if ($qrLegado && $coincidencias && !$qrBien) {
       $errorQr = 'El código QR requiere confirmación. Selecciona el bien correcto en los resultados.';

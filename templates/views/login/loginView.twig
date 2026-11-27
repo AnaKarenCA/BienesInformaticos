@@ -21,7 +21,7 @@
             <p id="loginConflictDescription">Tu cuenta ya tiene una sesión iniciada. Para continuar aquí, debes cerrar la sesión anterior.</p>
             <dl><div><dt>Usuario</dt><dd>{{ login_conflict.display_name|default(login_conflict.username)|e }}</dd></div><div><dt>Último acceso</dt><dd>{{ login_conflict.last_access_display|default('No disponible')|e }}</dd></div></dl>
             <div class="bi-login-conflict__actions">
-              <form method="post" action="{{ get_base_url() }}login/confirm_login"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="challenge" value="{{ login_conflict.challenge|e('html_attr') }}"><button class="btn bi-btn-primary" type="submit">Cerrar sesión anterior y continuar</button></form>
+              <form method="post" action="{{ get_base_url() }}login/confirm_login" data-session-switch-form><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="challenge" value="{{ login_conflict.challenge|e('html_attr') }}"><button class="btn bi-btn-primary" type="submit" data-session-switch-button>Cerrar sesión anterior y continuar</button></form>
               <form method="post" action="{{ get_base_url() }}login/cancel_login"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-link" type="submit">Cancelar</button></form>
             </div>
           </div>
@@ -85,6 +85,17 @@
   </main>
   <script>
     (() => {
+      // La vista de Login no carga el bundle de Bootstrap. Cerrar la alerta
+      // aquí mantiene operativo el botón de las notificaciones flash sin
+      // depender de JavaScript externo.
+      document.addEventListener('click', event => {
+        const closeButton = event.target.closest?.('.alert [data-bs-dismiss="alert"], .alert .btn-close');
+        const alert = closeButton?.closest('.alert');
+        if (!alert) return;
+        event.preventDefault();
+        alert.remove();
+      });
+
       const login = document.getElementById('loginPanel');
       const recovery = document.getElementById('recuperar-contrasena');
       const openRecovery = () => { login.hidden = true; recovery.hidden = false; };
@@ -170,6 +181,19 @@
           button.innerHTML = `<i class="fa-solid ${showing ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i>`;
           input.focus();
         });
+      });
+
+      document.querySelector('[data-session-switch-form]')?.addEventListener('submit', event => {
+        const form = event.currentTarget;
+        const button = form.querySelector('[data-session-switch-button]');
+        if (!button || button.disabled) {
+          event.preventDefault();
+          return;
+        }
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.textContent = 'Cambiando sesión…';
+        form.setAttribute('aria-busy', 'true');
       });
     })();
   </script>

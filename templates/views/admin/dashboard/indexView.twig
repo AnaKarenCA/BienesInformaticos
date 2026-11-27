@@ -1,7 +1,7 @@
 {% include 'includes/admin/inventory-top.twig' %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
   <div><h1 class="h3 mb-0 bi-title">Panel de inventario</h1></div>
-  {% if can_create_goods|default(false) %}<a class="btn bi-btn-primary bi-button-label" href="{{ get_base_url() }}bienes/registrar" title="Agregar bien" aria-label="Agregar bien"><i class="fa-solid fa-plus" aria-hidden="true"></i>Agregar bien</a>{% endif %}
+{% if can_create_goods|default(false) %}<a class="btn bi-btn-primary bi-button-label" href="{{ get_base_url() }}bienes/registrar" title="Agregar bien" aria-label="Agregar bien"><i class="fa-solid fa-plus" aria-hidden="true"></i>Agregar bien</a>{% endif %}
 </div>
 {% if can_view_goods|default(false) %}
 <div class="row g-3 mb-4">

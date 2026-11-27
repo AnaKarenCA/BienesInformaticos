@@ -11,6 +11,9 @@ class reportesController extends InventoryController implements ControllerInterf
   private function reportTypeFromRequest(): string
   {
     $type = (string) ($_GET['reporte'] ?? 'general');
+    if ($type === 'fecha') {
+      return 'general';
+    }
     return in_array($type, ['general', 'unidad', 'resguardante', 'tipo', 'estado', 'sin_resguardante'], true) ? $type : 'general';
   }
 
@@ -90,7 +93,7 @@ class reportesController extends InventoryController implements ControllerInterf
   {
     $this->can('reportes-exportar');
     $format = strtolower(trim((string) ($_GET['formato'] ?? 'pdf')));
-    if (!in_array($format, ['pdf', 'excel'], true)) {
+    if (!in_array($format, ['pdf', 'excel', 'qr'], true)) {
       $this->reportRequestError('Selecciona un formato de exportación válido.'); return;
     }
     $reportType = $this->reportTypeFromRequest();
@@ -125,6 +128,10 @@ class reportesController extends InventoryController implements ControllerInterf
     }
     if ($format === 'excel') {
       $this->streamInventoryExcel($bienes);
+      return;
+    }
+    if ($format === 'qr') {
+      $this->streamQrLabelsPdf($bienes);
       return;
     }
     $criterios = [];
@@ -210,6 +217,42 @@ class reportesController extends InventoryController implements ControllerInterf
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     readfile($temporary);
     @unlink($temporary);
+  }
+
+  /** Genera etiquetas QR agrupadas en hojas de 3 x 3 etiquetas. */
+  private function streamQrLabelsPdf(array $bienes): void
+  {
+    $escape = static fn($value): string => htmlspecialchars(trim((string) ($value ?? '')) ?: '—', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $labels = [];
+    foreach ($bienes as $bien) {
+      try { $qr = BienModel::codigoQr((int) ($bien['id_bien'] ?? 0)); }
+      catch (Throwable $e) { continue; }
+      if (empty($qr['svg'])) continue;
+      $src = 'data:image/svg+xml;base64,' . base64_encode((string) $qr['svg']);
+      $labels[] = '<td class="label"><img src="' . $src . '" alt="Código QR"><strong>' . $escape($bien['clave_interna'] ?? null) . '</strong><span>' . $escape($bien['numero_inventario'] ?? null) . '</span></td>';
+    }
+    if (!$labels) throw new RuntimeException('No fue posible generar las etiquetas QR seleccionadas.');
+
+    $pages = '';
+    foreach (array_chunk($labels, 9) as $pageIndex => $pageLabels) {
+      $rows = '';
+      foreach (array_chunk($pageLabels, 3) as $row) {
+        while (count($row) < 3) $row[] = '<td class="label empty"></td>';
+        $rows .= '<tr>' . implode('', $row) . '</tr>';
+      }
+      $pages .= '<table class="sheet' . ($pageIndex < (int) ceil(count($labels) / 9) - 1 ? ' page-break' : '') . '"><tbody>' . $rows . '</tbody></table>';
+    }
+
+    $html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><style>'
+      . '@page{size:letter portrait;margin:.65cm}.sheet{width:100%;height:9.45in;border-collapse:collapse;table-layout:fixed;page-break-inside:avoid}.sheet.page-break{page-break-after:always}.label{width:33.333%;height:3.15in;padding:.16in;text-align:center;vertical-align:middle;border:.35pt solid #b8b8b8;font-family:Arial,sans-serif}.label img{display:block;width:1.85in;height:1.85in;margin:0 auto .12in}.label strong,.label span{display:block;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.label strong{font-size:10pt;color:#111}.label span{margin-top:.05in;font-size:8pt;color:#555}.label.empty{border-color:transparent}'
+      . '</style></head><body>' . $pages . '</body></html>';
+    $pdf = new BeePdf();
+    $pdf->streamPdf(true);
+    $pdf->setPageNumbering(false);
+    $pdf->setSize('letter');
+    $pdf->setOrientation('portrait');
+    $generated = new DateTimeImmutable('now', new DateTimeZone('America/Mexico_City'));
+    $pdf->create('Etiquetas_QR_' . $generated->format('YmdHi'), $html, true);
   }
 
   /** Genera la ficha PDF del bien desde la misma librería usada por los reportes. */

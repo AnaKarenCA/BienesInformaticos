@@ -7,7 +7,7 @@ $v = static function ($key) use ($fields, $e) {
 $months = [1=>'enero',2=>'febrero',3=>'marzo',4=>'abril',5=>'mayo',6=>'junio',7=>'julio',8=>'agosto',9=>'septiembre',10=>'octubre',11=>'noviembre',12=>'diciembre'];
 $datePrinted = date('j') . ' de ' . $months[(int)date('n')] . ' de ' . date('Y');
 $privacyUrl = 'https://cultura.edomex.gob.mx/sites/cultura.edomex.gob.mx/files/files/transparencia/avisos/3-SCTUR-SDP-2025%20Adquisici%C3%B3n%20de%20Equipos%20de%20C%C3%B3mputo%20para%20uso%20del%20personal%20asignado%20de%20la%20Secretar%C3%ADa%20de%20Cultura%20y%20Turismo..pdf';
-$denseFirstPage = false;
+$denseFirstPage = true;
 foreach ($componentRows as $componentRow) {
   foreach (['marca', 'modelo', 'serie', 'inventario'] as $componentField) {
     if (strlen(trim((string)($componentRow[$componentField] ?? ''))) > 18) {

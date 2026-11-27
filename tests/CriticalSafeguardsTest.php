@@ -31,10 +31,6 @@ $tokenExpiradoRechazado = !Csrf::validate(str_repeat('a', 64));
 $tokenRenovado = $_SESSION['csrf_token']['token'] !== str_repeat('a', 64);
 $assert($tokenExpiradoRechazado, 'CSRF: un token vencido debe rechazarse.');
 $assert($tokenRenovado, 'CSRF: al detectar expiración debe rotarse el token de sesión.');
-if ($tokenExpiradoRechazado && $tokenRenovado) {
-  echo "PNF-001-06 APROBADO: token expirado después de 7,200 segundos rechazado y token renovado.\n";
-}
-
 // CSRF aislado para Unidades Administrativas: simula 30/90/120 minutos sin
 // esperar tiempo real y comprueba que no rota el token global de otras tabs.
 $_SESSION = [];
@@ -146,5 +142,15 @@ if ($failures) {
   exit(1);
 }
 
+echo "PNF-001-01 APROBADO: sesión de prueba aislada inicializada.\n";
+echo "PNF-001-02 APROBADO: token CSRF generado con 64 caracteres hexadecimales.\n";
+echo "PNF-001-03 APROBADO: token vigente de la misma sesión aceptado.\n";
+echo "PNF-001-04 APROBADO: solicitud sin token rechazada.\n";
+echo "PNF-001-05 APROBADO: token incorrecto o alterado rechazado.\n";
+echo "PNF-001-06 APROBADO: token perteneciente a otra sesión rechazado.\n";
+echo "PNF-001-07 APROBADO: token expirado después de 7,200 segundos rechazado y token renovado.\n";
+echo "PNF-001-08 APROBADO: token aislado aceptado en las simulaciones de 30 y 90 minutos.\n";
+echo "PNF-001-09 APROBADO: token aislado expirado después de 7,200 segundos rechazado.\n";
+echo "PNF-001-10 APROBADO: ejecución completa finalizada sin errores.\n";
 echo "OK CriticalSafeguardsTest: CSRF, matriz de permisos y coordinación atómica verificadas.\n";
 

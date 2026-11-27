@@ -1,0 +1,58 @@
+{% include 'includes/admin/inventory-top.twig' %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <h1 class="h3 bi-title mb-0">Campañas de revisión</h1>
+  {% if can_create_campaigns %}
+    <a class="btn bi-btn-primary bi-button-label bi-review-campaign-add" href="{{ get_base_url() }}revisiones/crear">+ Agregar revisión</a>
+  {% endif %}
+</div>
+
+<section class="card shadow-sm border-0">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Campaña</th>
+          <th>Alcance</th>
+          <th>Vigencia</th>
+          <th class="text-center">Bienes</th>
+          <th class="text-center">Revisados</th>
+          <th class="text-center">Pendientes</th>
+          <th>Estado</th>
+          {% if can_manage_campaigns or can_export_campaigns %}<th>Acciones</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for campana in campanas %}
+          <tr>
+            <td><strong>{{ campana.nombre }}</strong><small class="d-block text-muted">Creada por {{ campana.creador|default('Usuario no disponible') }}</small></td>
+            <td>{% if campana.alcance == 'UNIDAD' %}<strong>Unidad administrativa</strong><small class="d-block text-muted">{{ campana.alcance_codigo_ua|default('') }}{{ campana.alcance_codigo_ua ? ' — ' : '' }}{{ campana.alcance_unidad|default('No especificada') }}</small>{% elseif campana.alcance == 'RESGUARDANTE' %}<strong>Resguardante</strong><small class="d-block text-muted">{{ campana.alcance_resguardante|default('No especificado') }}{{ campana.alcance_csp ? ' — CSP ' ~ campana.alcance_csp : '' }}</small>{% else %}{{ campana.alcance|title }}{% endif %}</td>
+            <td>{{ campana.fecha_inicio|date('d/m/Y') }} — {{ campana.fecha_limite|date('d/m/Y') }}</td>
+            <td class="text-center">{{ campana.bienes_total }}</td>
+            <td class="text-center"><span class="badge text-bg-success">{{ campana.revisados }}</span></td>
+            <td class="text-center">{{ campana.pendientes }}</td>
+            <td><span class="bi-review-campaign-status bi-review-campaign-status--{{ campana.estado|lower }}">{{ campana.estado|replace({'_':' '})|title }}</span></td>
+            {% if can_manage_campaigns or can_export_campaigns %}
+              <td>
+                <div class="bi-review-campaign-actions">
+                  {% if campana.estado == 'VIGENTE' and can_cancel_campaigns %}
+                    <form method="post" action="{{ get_base_url() }}revisiones/cambiar_estado/{{ campana.id_campana }}" onsubmit="return confirm('¿Deseas cancelar esta campaña?')">
+                      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="estado" value="CANCELADA">
+                      <button class="btn btn-sm btn-outline-danger bi-button-label bi-review-campaign-action" type="submit">Cancelar campaña</button>
+                    </form>
+                  {% endif %}
+                  {% if campana.estado == 'CERRADA' and can_export_campaigns %}
+                    <a class="btn btn-sm btn-outline-success bi-button-label bi-review-campaign-action" href="{{ get_base_url() }}revisiones/exportar_campana/{{ campana.id_campana }}">Exportar resultados</a>
+                  {% endif %}
+                </div>
+              </td>
+            {% endif %}
+          </tr>
+        {% else %}
+          <tr><td colspan="{{ (can_manage_campaigns or can_export_campaigns) ? 8 : 7 }}" class="text-center text-muted py-5">No hay campañas de revisión registradas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% include 'includes/admin/inventory-bottom.twig' %}

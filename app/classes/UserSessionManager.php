@@ -5,21 +5,23 @@ class UserSessionManager
 {
   private const TABLE = 'bee_user_sessions';
   private const TOUCH_INTERVAL = 30;
+  private static ?bool $availability = null;
 
   public static function available(): bool
   {
+    if (self::$availability !== null) return self::$availability;
     try {
       $rows = Model::query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '" . self::TABLE . "' LIMIT 1", []);
-      return !empty($rows);
+      return self::$availability = !empty($rows);
     } catch (Throwable $e) {
-      return false;
+      return self::$availability = false;
     }
   }
 
   public static function activeForUser(int $userId): ?array
   {
     if ($userId < 1 || !self::available()) return null;
-    $rows = Model::query('SELECT * FROM ' . self::TABLE . ' WHERE user_id = :user_id AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP(6) ORDER BY last_access_at DESC, id DESC LIMIT 1', ['user_id' => $userId]);
+    $rows = Model::query('SELECT id, user_id, last_access_at FROM ' . self::TABLE . ' WHERE user_id = :user_id AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP(6) ORDER BY last_access_at DESC, id DESC LIMIT 1', ['user_id' => $userId]);
     return $rows[0] ?? null;
   }
 
@@ -50,8 +52,15 @@ class UserSessionManager
         'agent' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 500) ?: null,
       ]);
       $newId = (int) $pdo->lastInsertId();
-      $revoke = $pdo->prepare('UPDATE ' . self::TABLE . ' SET revoked_at = UTC_TIMESTAMP(6), revoke_reason = :reason, replaced_by_session_id = :new_id WHERE user_id = :user_id AND id <> :new_id AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP(6)');
-      $revoke->execute(['reason' => 'replaced_by_new_login', 'new_id' => $newId, 'user_id' => $userId]);
+      // Con prepares nativos de PDO cada marcador nombrado debe ser único,
+      // aunque represente el mismo valor. Reutilizar :new_id provoca HY093.
+      $revoke = $pdo->prepare('UPDATE ' . self::TABLE . ' SET revoked_at = UTC_TIMESTAMP(6), revoke_reason = :reason, replaced_by_session_id = :replacement_id WHERE user_id = :user_id AND id <> :excluded_id AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP(6)');
+      $revoke->execute([
+        'reason' => 'replaced_by_new_login',
+        'replacement_id' => $newId,
+        'user_id' => $userId,
+        'excluded_id' => $newId,
+      ]);
       $userUpdate = $pdo->prepare('UPDATE bee_users SET auth_token = :auth_token WHERE id = :id');
       $userUpdate->execute(['auth_token' => password_hash($rawToken, PASSWORD_BCRYPT), 'id' => $userId]);
       $pdo->commit();

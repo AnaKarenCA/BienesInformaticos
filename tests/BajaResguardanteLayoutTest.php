@@ -36,8 +36,8 @@ bajaExpect((bool)preg_match('/<table class="signatures">(.*?)<\/table>/s', $html
 bajaExpect(!str_contains($signatures[1], 'PERSONA DE PRUEBA'), 'El nombre dinámico todavía aparece debajo de ENTREGA.');
 
 $view = (string)file_get_contents(ROOT . 'templates/views/traspasos/detalleView.twig');
-bajaExpect(substr_count($view, 'name="campos_baja[') === 2, 'La baja debe exponer exactamente dos campos editables.');
-foreach (['name="campos_baja[ccp]"','name="campos_baja[observaciones]"'] as $field) bajaExpect(str_contains($view, $field), 'Falta el campo editable '.$field.'.');
+bajaExpect(substr_count($view, 'name="campos_baja[') === 3, 'La baja debe exponer exactamente tres campos editables.');
+foreach (['name="campos_baja[perfil]"','name="campos_baja[ccp]"','name="campos_baja[observaciones]"'] as $field) bajaExpect(str_contains($view, $field), 'Falta el campo editable '.$field.'.');
 
 $model = (string)file_get_contents(ROOT . 'app/models/TraspasoModel.php');
 $controller = (string)file_get_contents(ROOT . 'app/controllers/traspasosController.php');

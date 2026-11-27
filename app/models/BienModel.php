@@ -191,6 +191,7 @@ class BienModel extends Model
       $bien['componentes'][] = $componente;
     }
     $bien['movimientos'] = parent::query('SELECT * FROM movimiento_bien WHERE id_bien = :id ORDER BY fecha_movimiento DESC', ['id' => $id]) ?: [];
+    $bien['revisiones'] = parent::query("SELECT rb.id_revision, rb.id_campana, rb.fecha_revision, rb.resultado, rb.observaciones, rb.ubicacion_esperada, rb.resguardante_esperado, rb.anulada, rb.motivo_anulacion, u.username AS revisor, c.nombre AS campana_nombre, c.alcance AS campana_alcance FROM revision_bien rb LEFT JOIN bee_users u ON u.id=rb.id_usuario_revisor LEFT JOIN revision_campana c ON c.id_campana=rb.id_campana WHERE rb.id_bien=:id ORDER BY rb.fecha_revision DESC, rb.id_revision DESC", ['id' => $id]) ?: [];
     $bien['historial_resguardos'] = parent::query("SELECT rg.id_resguardo, rg.fecha_asignacion, rg.fecha_devolucion, rg.activo AS resguardo_activo, rg.csp,
       CONCAT_WS(' ', r.nombre, r.apellido_paterno, NULLIF(r.apellido_materno, '')) AS resguardante_nombre,
       br.fecha_baja, br.observaciones AS observaciones_baja,
@@ -224,6 +225,7 @@ class BienModel extends Model
     }
     foreach ($bien['traspasos'] as $transfer) $timeline[] = ['fecha'=>$transfer['fecha_completado'] ?: $transfer['fecha_creacion'],'tipo'=>'TRASPASO','titulo'=>'Traspaso '.$transfer['folio'].' · '.str_replace('_',' ',$transfer['estado']),'detalle'=>trim(($transfer['unidad_origen_nombre'] ?: 'Sin origen').' → '.($transfer['unidad_destino_nombre'] ?: 'Sin destino')),'traspaso_id'=>$transfer['id_traspaso'],'documentos'=>$docsByTransfer[(int)$transfer['id_traspaso']] ?? []];
     foreach ($bien['movimientos'] as $movement) $timeline[] = ['fecha'=>$movement['fecha_movimiento'],'tipo'=>'MOVIMIENTO','titulo'=>$movement['tipo_movimiento'],'detalle'=>$movement['motivo'] ?: $movement['observaciones'],'movimiento_id'=>$movement['id_movimiento'],'documentos'=>[]];
+    foreach ($bien['revisiones'] as $revision) $timeline[] = ['fecha'=>$revision['fecha_revision'],'tipo'=>'REVISION','titulo'=>'Revisión · '.str_replace('_',' ',$revision['resultado']), 'detalle'=>$revision['observaciones'], 'usuario'=>$revision['revisor'], 'revision_id'=>$revision['id_revision'], 'campana'=>$revision['campana_nombre']];
     usort($timeline, static fn(array $a,array $b): int => strcmp((string)$b['fecha'],(string)$a['fecha']));
     $bien['historial_cronologico'] = $timeline;
     return $bien;

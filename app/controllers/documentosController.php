@@ -20,6 +20,7 @@ class documentosController extends InventoryController implements ControllerInte
       exit;
     }
     $this->requirePermission('documentos-consultar');
+    $viewer = $this->requireActiveAccount();
     // La antigua vista de documentación actual se integra en Archivo. Los
     // marcadores externos se conservan mediante una redirección explícita.
     if ($requestedTab === 'documentacion') {
@@ -149,6 +150,9 @@ class documentosController extends InventoryController implements ControllerInte
       // el PDF generado que le dio origen. Si aún no hay evidencia, conserva 0.
       $document['evidence_document_id'] = (int) ($currentEvidence[$originId]['id'] ?? 0);
       $document['queue_kind'] = $type === 'OFICIO_AUTORIZACION' ? 'OFICIO' : 'EVIDENCIA';
+      $document['es_responsable'] = (int) ($document['id_usuario_creador'] ?? 0) === (int) ($viewer['id'] ?? 0)
+        || (strtolower(trim((string) ($document['responsable_username'] ?? ''))) !== ''
+          && strtolower(trim((string) ($document['responsable_username'] ?? ''))) === strtolower(trim((string) ($viewer['username'] ?? ''))));
       $document['bienes_asociados'] = $type === 'OFICIO_AUTORIZACION' ? ($transferBienDetails[(int) $document['id_traspaso']] ?? []) : [];
       $document['previous_versions'] = max(0, (int) ($documentVersionCounts[(int) $document['id_traspaso'] . '|' . (int) ($document['id_bien'] ?? 0) . '|' . $type] ?? 1) - 1);
       $document['current_bien_document'] = (int) ($document['id_bien'] ?? 0) > 0 && (int) ($currentTransferByBien[(int) $document['id_bien']] ?? 0) === (int) $document['id_traspaso'];
@@ -385,7 +389,8 @@ class documentosController extends InventoryController implements ControllerInte
       }
       unset($archiveBien);
     }
-    $this->renderInventory('index', ['archive_bienes' => $archiveBienes, 'archive_filters' => $archiveFilters, 'archive_pagination' => $archivePagination, 'evidencias' => $evidencias, 'pending_evidencias' => $pendingEvidencias, 'pending_pagination' => $pendingPagination, 'pending_filter' => $pendingFilter, 'expedientes_traspaso' => $expedientesTraspaso, 'finalizacion_pendientes' => $finalizacionPendientes, 'cola_sin_evidencia' => $pendientesEvidencia, 'cola_pendientes' => $pendientesValidacion, 'cola_rechazados' => $rechazados, 'cola_validacion' => $oficiosPendientes, 'cola_total' => count($evidencias), 'oficios_rechazados' => $oficiosRechazados, 'can_download_documents' => $this->hasPermission('traspasos-descargar-documentos'), 'can_upload_documents' => $this->hasPermission('traspasos-subir-documento'), 'can_validate_evidence' => $this->hasPermission('traspasos-autorizar'), 'can_reject_evidence' => $this->hasPermission('traspasos-rechazar'), 'requested_tab' => $requestedTab]);
+    $isDocumentAdmin = ($viewer['rol'] ?? '') === 'admin' && $this->hasPermission('admin-access', $viewer);
+    $this->renderInventory('index', ['archive_bienes' => $archiveBienes, 'archive_filters' => $archiveFilters, 'archive_pagination' => $archivePagination, 'evidencias' => $evidencias, 'pending_evidencias' => $pendingEvidencias, 'pending_pagination' => $pendingPagination, 'pending_filter' => $pendingFilter, 'expedientes_traspaso' => $expedientesTraspaso, 'finalizacion_pendientes' => $finalizacionPendientes, 'cola_sin_evidencia' => $pendientesEvidencia, 'cola_pendientes' => $pendientesValidacion, 'cola_rechazados' => $rechazados, 'cola_validacion' => $oficiosPendientes, 'cola_total' => count($evidencias), 'oficios_rechazados' => $oficiosRechazados, 'can_download_documents' => $this->hasPermission('traspasos-descargar-documentos'), 'can_upload_documents' => $this->hasPermission('traspasos-subir-documento'), 'can_validate_evidence' => $this->hasPermission('traspasos-autorizar'), 'can_reject_evidence' => $this->hasPermission('traspasos-rechazar'), 'is_document_admin' => $isDocumentAdmin, 'requested_tab' => $requestedTab]);
   }
 
   /** Detalle de consulta bajo demanda: no modifica documentos ni expedientes. */

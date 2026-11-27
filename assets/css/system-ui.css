@@ -173,6 +173,8 @@ textarea.form-control { min-height: 5rem; }
 .bi-state-switch[aria-readonly="true"] { cursor: default; }
 .bi-state-switch:not([aria-readonly="true"]) { cursor: pointer; }
 .bi-qr-print-button, .bi-qr-print-button:hover, .bi-qr-print-button:focus-visible, .bi-qr-print-button:active { color: #161A1D !important; }
+.bi-qr-download-button, .bi-qr-download-button:hover, .bi-qr-download-button:focus-visible, .bi-qr-download-button:active,
+.bi-qr-download-button i, .bi-qr-download-button span { color: #161A1D !important; border-color: #161A1D !important; }
 .bi-icon-action {
   border: 1px solid transparent !important;
   border-radius: .45rem !important;
@@ -366,6 +368,9 @@ html body .modal .btn.bi-user-edit-save:disabled {
 .bi-permission-matrix .bi-permission-section > * { color: #161A1D; background: #E5E5E5; border-top: 2px solid #8A1C1C; }
 .bi-permission-matrix .bi-permission-section i { color: #6D0808; }
 .bi-permission-matrix .bi-permission-action > th { border-left: 3px solid rgba(109,8,8,.18); }
+.bi-permission-matrix .bi-permission-action--navigation > th { border-left-color: #8A1C1C; background: rgba(138,28,28,.035); }
+.bi-permission-matrix .bi-permission-action--functional > th { border-left-color: rgba(109,8,8,.18); }
+.bi-permission-matrix .bi-permission-kind { display: inline-block; margin-right: .55rem; padding: .12rem .42rem; border-radius: .35rem; color: #6D0808; background: #FCE9E9; font-size: .68rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; vertical-align: .08em; }
 .bi-permission-legend { display: flex; flex-wrap: wrap; gap: .75rem; color: #FBFBFB; font-size: .8rem; }
 .bi-permission-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
 .bi-permission-legend__dot { width: .62rem; height: .62rem; border: 2px solid #FBFBFB; border-radius: 50%; }
@@ -664,6 +669,17 @@ html body .bi-login-card .bi-password-toggle:focus-visible { color: var(--ui-pri
 .bi-login-card { border: 1px solid var(--ui-border); border-radius: .65rem; box-shadow: 0 .4rem 1.5rem rgba(22,26,29,.12); }
 .bi-login-card header { color: #FBFBFB; background: var(--ui-primary); }
 .bi-login-card header h1, .bi-login-card header p { color: #FBFBFB; }
+.bi-login-card .bi-login-conflict__header { color: #FBFBFB !important; background: #8A1C1C !important; }
+.bi-login-card .bi-login-conflict__header h2,
+.bi-login-card .bi-login-conflict__header i { color: #FBFBFB !important; }
+.bi-login-card .bi-login-conflict__body { color: #161A1D; background: #FFFFFF; }
+.bi-login-card .bi-login-conflict__body p { color: #3F474D; }
+.bi-login-card .bi-login-conflict__body dt { color: #30373C; }
+.bi-login-card .bi-login-conflict__body dd { color: #161A1D; font-weight: 700; }
+.bi-login-card .bi-login-conflict__actions .btn-link { color: #8A1C1C; font-weight: 800; text-decoration: underline; }
+.bi-login-card .bi-login-conflict__actions .btn-link:hover,
+.bi-login-card .bi-login-conflict__actions .btn-link:focus-visible { color: #CB2027; }
+.bi-login-card .bi-login-conflict__actions [data-session-switch-button][disabled] { opacity: .82; cursor: wait; }
 .bi-login-body { padding: 1.4rem; }
 .bi-login-card label { margin-top: .85rem; }
 .bi-login-card input { min-height: 2.55rem; border-color: var(--ui-border); }

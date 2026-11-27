@@ -12,6 +12,9 @@
 class Db
 {
   private static $instance = null; // Instancia para singleton
+  private static int $performanceQueryCount = 0;
+  private static float $performanceQueryTime = 0.0;
+  private static ?float $performanceStartedAt = null;
   private $link            = null;
   private $dsn;
   private $engine;
@@ -43,6 +46,31 @@ class Db
 		];
 
     return $this;    
+  }
+
+  public static function startPerformanceSample(): void
+  {
+    self::$performanceQueryCount = 0;
+    self::$performanceQueryTime = 0.0;
+    self::$performanceStartedAt = microtime(true);
+  }
+
+  public static function performanceMetrics(): array
+  {
+    return [
+      'query_count' => self::$performanceQueryCount,
+      'query_time_ms' => round(self::$performanceQueryTime * 1000, 3),
+      'elapsed_ms' => self::$performanceStartedAt === null
+        ? null
+        : round((microtime(true) - self::$performanceStartedAt) * 1000, 3),
+    ];
+  }
+
+  private static function recordPerformanceQuery(float $startedAt): void
+  {
+    if (self::$performanceStartedAt === null) return;
+    self::$performanceQueryCount++;
+    self::$performanceQueryTime += microtime(true) - $startedAt;
   }
 
   /**
@@ -88,6 +116,7 @@ class Db
    */
   public static function query(string $sql, array $params = [], array $options = [])
   {
+    $queryStartedAt = microtime(true);
     $id          = null;
     $last_id     = false;
     $transaction = isset($options['transaction']) ? ($options['transaction'] === true ? true : false) : true;
@@ -130,6 +159,7 @@ class Db
           $link->commit();
         }
 
+        self::recordPerformanceQuery($queryStartedAt);
         return $rows; // no hay resultados
   
       } elseif(strpos($sql, 'INSERT') !== false) {
@@ -144,9 +174,16 @@ class Db
         $link->commit();
       }
 
+      self::recordPerformanceQuery($queryStartedAt);
       return $id !== null && $last_id === true ? $id : true;
         
     } catch (Exception $e) {
+      self::recordPerformanceQuery($queryStartedAt);
+      if (stripos($e->getMessage(), 'HY093') !== false || stripos($e->getMessage(), 'Invalid parameter number') !== false) {
+        $safeSql = preg_replace('/\s+/', ' ', trim($sql));
+        $paramNames = implode(',', array_map(static fn($key) => (string) $key, array_keys($params)));
+        logger('DB HY093 diagnostic: SQL=' . $safeSql . ' PARAM_NAMES=' . $paramNames, 'error');
+      }
       if ($debug) {
         logger(sprintf('DB Error: %s', $e->getMessage()));
       }

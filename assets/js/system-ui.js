@@ -67,6 +67,7 @@
       return response;
     });
   };
+
   document.addEventListener('click', event => {
     if (tabInactive && !event.target.closest?.('.bi-tab-inactive-dialog')) {
       event.preventDefault();
@@ -135,7 +136,10 @@
     if (!nav || !toggle) return null;
     let collapsed = storage(storageKey);
     let flyoutButton = null;
-    const isCompact = () => desktop.matches && collapsed;
+    // En ventanas estrechas el submenú no debe convertirse en un flyout que
+    // cubra el contenido; se conserva el menú completo para que el panel
+    // pueda abrirse dentro del cajón lateral.
+    const isCompact = () => desktop.matches && collapsed && window.innerWidth >= 1100;
     const groups = [...nav.querySelectorAll('.bi-nav-section')];
     const expandedStates = new Map(groups.map(button => [button, button.getAttribute('aria-expanded')]));
     const syncActiveSemantics = () => {
@@ -297,8 +301,8 @@
       });
     };
     const update = () => {
-      body.classList.toggle(bodyCollapsed, desktop.matches && collapsed);
-      toggle.setAttribute('aria-expanded', String(desktop.matches ? !collapsed : body.classList.contains(bodyOpen)));
+      body.classList.toggle(bodyCollapsed, isCompact());
+      toggle.setAttribute('aria-expanded', String(isCompact() ? false : desktop.matches ? true : body.classList.contains(bodyOpen)));
       groups.forEach(button => {
         if (isCompact()) button.setAttribute('aria-expanded', button === flyoutButton ? 'true' : 'false');
         else if (expandedStates.has(button)) button.setAttribute('aria-expanded', expandedStates.get(button));
@@ -367,6 +371,11 @@
     nav.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { if (!desktop.matches) closeDrawer(); }));
     let resizeFrame = null;
     window.addEventListener('resize', () => {
+      if (!isCompact()) {
+        closeFlyouts();
+        update();
+        return;
+      }
       if (!flyoutButton) return;
       window.cancelAnimationFrame(resizeFrame);
       resizeFrame = window.requestAnimationFrame(() => {
@@ -490,6 +499,11 @@
           control.setAttribute('data-bs-title', tooltipLabel);
         }
         control.classList.add('bi-action-with-label');
+        if (control.classList.contains('bi-no-tooltip')) {
+          control.removeAttribute('title');
+          control.removeAttribute('data-bs-title');
+          control.removeAttribute('data-bs-original-title');
+        }
         return;
       }
       const actionMatch = fullText.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -521,6 +535,11 @@
         if (!icon) { icon = document.createElement('i'); control.prepend(icon); }
         icon.className = `fa-solid ${standardIcons[action]}`;
         icon.setAttribute('aria-hidden', 'true');
+      }
+      if (control.classList.contains('bi-no-tooltip')) {
+        control.removeAttribute('title');
+        control.removeAttribute('data-bs-title');
+        control.removeAttribute('data-bs-original-title');
       }
       control.classList.add('bi-icon-action');
       control.querySelectorAll('span:not(.visually-hidden)').forEach(span => span.classList.add('visually-hidden'));

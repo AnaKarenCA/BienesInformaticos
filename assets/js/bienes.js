@@ -94,8 +94,6 @@
     if (output) output.textContent = value;
   });
   document.querySelector('[data-print-ci]')?.addEventListener('click', () => window.print());
-  document.querySelectorAll('[data-print-qr]').forEach(button => button.addEventListener('click', () => window.print()));
-
   const exportForm = document.querySelector('[data-inventory-export-form]');
   if (exportForm) {
     const typeSelect = exportForm.querySelector('[data-report-type]');
@@ -110,12 +108,60 @@
       unidad: 'Genera un reporte de los bienes pertenecientes a una unidad administrativa.',
       resguardante: 'Consulta los bienes que se encuentran bajo el resguardo vigente de una persona.',
       tipo: 'Filtra los bienes por activo genérico, grupo o activo específico.',
-      estado: 'Consulta todos los bienes, únicamente activos o únicamente inactivos.'
+      estado: 'Consulta todos los bienes, únicamente activos o únicamente inactivos.',
+      fecha: 'Filtra el inventario por un rango de fechas de registro.'
     };
     const simpleFilterSlot = exportForm.querySelector('[data-report-simple-filter]');
     const advancedGrid = exportForm.querySelector('[data-report-advanced-grid]');
     const summary = exportForm.querySelector('[data-report-summary]');
     const summaryItems = exportForm.querySelector('[data-report-summary-items]');
+    if (formatSelect && !formatSelect.querySelector('option[value="qr"]')) {
+      formatSelect.insertAdjacentHTML('beforeend', '<option value="qr">Etiquetas QR (PDF, 9 por hoja)</option>');
+    }
+    if (typeSelect && !typeSelect.querySelector('option[value="fecha"]')) {
+      typeSelect.insertAdjacentHTML('beforeend', '<option value="fecha">Rango de fechas</option>');
+    }
+    const formatInfo = {
+      pdf: { icon: 'fa-file-pdf', title: 'PDF', text: 'Reporte listo para imprimir o compartir.' },
+      excel: { icon: 'fa-file-excel', title: 'Excel', text: 'Datos editables para análisis y seguimiento.' },
+      qr: { icon: 'fa-qrcode', title: 'Etiquetas QR', text: 'PDF con 9 etiquetas por hoja, usando los filtros seleccionados.' }
+    };
+    const reportInfo = {
+      general: { icon: 'fa-layer-group', title: 'Inventario general', text: 'Incluye los bienes que coincidan con los filtros.' },
+      unidad: { icon: 'fa-sitemap', title: 'Por unidad administrativa', text: 'Organiza la información por unidad administrativa.' },
+      resguardante: { icon: 'fa-user-shield', title: 'Por resguardante', text: 'Muestra los bienes asociados a una persona responsable.' },
+      tipo: { icon: 'fa-tags', title: 'Por clasificación', text: 'Permite consultar por activo genérico, grupo o activo específico.' },
+      estado: { icon: 'fa-circle-check', title: 'Por estado', text: 'Separa bienes activos, inactivos o ambos.' },
+      fecha: { icon: 'fa-calendar-days', title: 'Rango de fechas', text: 'Filtra el inventario por un rango de fechas de registro.' }
+    };
+    const createChoiceCards = (select, className, metadata) => {
+      if (!select || select.dataset.cardsReady === '1') return;
+      select.dataset.cardsReady = '1';
+      select.classList.add('report-native-select');
+      const cards = document.createElement('div');
+      cards.className = className;
+      cards.setAttribute('role', 'radiogroup');
+      [...select.options].filter(option => option.value).forEach(option => {
+        const info = metadata[option.value];
+        if (!info) return;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `report-choice-card report-choice-card--${option.value}`;
+        card.dataset.value = option.value;
+        card.setAttribute('role', 'radio');
+        card.innerHTML = `<i class="fa-solid ${info.icon}" aria-hidden="true"></i><span><strong>${info.title}</strong></span>`;
+        card.addEventListener('click', () => { select.value = option.value; select.dispatchEvent(new Event('change', { bubbles: true })); });
+        cards.append(card);
+      });
+      select.after(cards);
+      return cards;
+    };
+    const formatCards = createChoiceCards(formatSelect, 'report-choice-cards report-choice-cards--formats', formatInfo);
+    const reportCards = createChoiceCards(typeSelect, 'report-choice-cards report-choice-cards--reports', reportInfo);
+    const generationSummary = document.createElement('div');
+    generationSummary.className = 'report-generation-summary';
+    generationSummary.setAttribute('aria-live', 'polite');
+    formatCards?.after(generationSummary);
     const updateSummary = () => {
       if (!summary || !summaryItems) return;
       summaryItems.replaceChildren();
@@ -124,22 +170,72 @@
         if (!hidden.value || !labels[hidden.dataset.reportId]) return;
         const chip = document.createElement('span'); chip.className = 'report-filter-chip';
         const input = exportForm.querySelector(`[data-report-search="${hidden.dataset.reportId}"]`);
-        chip.textContent = `${labels[hidden.dataset.reportId]}: ${input?.value || 'Seleccionado'}`; summaryItems.append(chip);
+        chip.innerHTML = `<span>${labels[hidden.dataset.reportId]}: ${input?.value || 'Seleccionado'}</span><button type="button" aria-label="Quitar filtro ${labels[hidden.dataset.reportId]}" data-remove-report-filter="${hidden.dataset.reportId}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`;
+        summaryItems.append(chip);
       });
       const state = exportForm.querySelector('[data-report-filter="estado"] select');
-      if (state?.value) { const chip = document.createElement('span'); chip.className = 'report-filter-chip'; chip.textContent = `Estado: ${state.value === '1' ? 'Activos' : 'Inactivos'}`; summaryItems.append(chip); }
+      if (state?.value) {
+        const chip = document.createElement('span'); chip.className = 'report-filter-chip';
+        chip.innerHTML = `<span>Estado: ${state.value === '1' ? 'Activos' : 'Inactivos'}</span><button type="button" aria-label="Quitar filtro de estado" data-remove-report-filter="estado"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`;
+        summaryItems.append(chip);
+      }
       summary.classList.toggle('d-none', !summaryItems.children.length);
+      const selectedFormat = formatInfo[formatSelect?.value] || { icon: 'fa-file-export', title: 'Sin formato', text: 'Selecciona cómo deseas recibir el archivo.' };
+      const selectedReport = reportInfo[typeSelect?.value] || { icon: 'fa-list', title: 'Sin tipo de reporte', text: 'Selecciona cómo se organizará la información.' };
+      formatCards?.querySelectorAll('.report-choice-card').forEach(card => {
+        const active = card.dataset.value === formatSelect?.value;
+        card.classList.toggle('is-selected', active);
+        card.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+      reportCards?.querySelectorAll('.report-choice-card').forEach(card => {
+        const active = card.dataset.value === typeSelect?.value;
+        card.classList.toggle('is-selected', active);
+        card.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+      if (generationSummary) generationSummary.innerHTML = `<div><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>${formatSelect?.value === 'qr' ? 'Se generará un PDF con 9 etiquetas por hoja.' : `Se generará un archivo en ${selectedFormat.title}.`}</span></div>`;
     };
+    const generationMessage = () => {
+      const formatMeta = formatInfo[formatSelect?.value] || { title: 'Archivo', text: 'Archivo solicitado.' };
+      const reportMeta = reportInfo[typeSelect?.value] || { title: 'Reporte', text: 'Información organizada según la selección.' };
+      const criteria = [];
+      exportForm.querySelectorAll('[data-report-id]').forEach(hidden => {
+        if (!hidden.value) return;
+        const input = exportForm.querySelector(`[data-report-search="${hidden.dataset.reportId}"]`);
+        const labels = { unidad: 'Unidad', resguardante: 'Resguardante', generico: 'Activo genérico', grupo: 'Grupo', tipo: 'Activo específico' };
+        if (labels[hidden.dataset.reportId]) criteria.push(`${labels[hidden.dataset.reportId]}: ${input?.value || 'seleccionado'}`);
+      });
+      const state = exportForm.querySelector('[data-report-filter="estado"] select')?.value;
+      if (state) criteria.push(`Estado: ${state === '1' ? 'Activos' : 'Inactivos'}`);
+      const from = exportForm.querySelector('[data-report-date-from]')?.value;
+      const to = exportForm.querySelector('[data-report-date-to]')?.value;
+      if (from || to) criteria.push(`Periodo: ${from || 'inicio'} a ${to || 'hoy'}`);
+      return `${formatMeta.title}: ${formatMeta.text} · ${reportMeta.title}: ${reportMeta.text}${criteria.length ? ' · ' + criteria.join(' · ') : ''}.`;
+    };
+    summaryItems?.addEventListener('click', event => {
+      const remove = event.target.closest('[data-remove-report-filter]');
+      if (!remove) return;
+      const key = remove.dataset.removeReportFilter;
+      const input = exportForm.querySelector(`[data-report-search="${key}"]`);
+      const hidden = exportForm.querySelector(`[data-report-id="${key}"]`);
+      if (input) { input.value = ''; input.setAttribute('aria-expanded', 'false'); }
+      if (hidden) hidden.value = '';
+      exportForm.querySelector(`[data-report-results="${key}"]`)?.replaceChildren();
+      updateSummary();
+    });
     const updateReportFields = () => {
       const type = typeSelect?.value || 'general';
       const fields = [...exportForm.querySelectorAll('[data-report-filter]')];
-      const target = advanced?.open ? advancedGrid : simpleFilterSlot;
       const simpleVisible = type === 'tipo' ? new Set(['generico', 'grupo', 'tipo']) : new Set([type]);
       if (simpleFilterSlot) simpleFilterSlot.dataset.reportMode = type;
+      advanced?.classList.add('d-none');
       fields.forEach(field => {
-        if (target) target.appendChild(field);
-        field.classList.toggle('d-none', !advanced?.open && !simpleVisible.has(field.dataset.reportFilter));
+        if (simpleFilterSlot) simpleFilterSlot.appendChild(field);
+        field.classList.toggle('d-none', !simpleVisible.has(field.dataset.reportFilter));
       });
+      const advancedTitle = advanced?.querySelector('summary strong');
+      const advancedHint = advanced?.querySelector('summary small');
+      if (advancedTitle) advancedTitle.textContent = 'Rango de fechas';
+      if (advancedHint) advancedHint.textContent = 'Filtra por fecha de registro según el tipo de reporte seleccionado.';
       if (description) {
         const tooltipText = descriptions[type] || descriptions.general;
         description.setAttribute('data-bs-title', tooltipText);
@@ -206,9 +302,11 @@
       submitButton.disabled = !format;
       submitButton.innerHTML = format === 'excel'
         ? '<i class="fa-solid fa-file-excel me-1" aria-hidden="true"></i><span>Generar Excel</span>'
-        : format === 'pdf'
-          ? '<i class="fa-solid fa-file-pdf me-1" aria-hidden="true"></i><span>Generar PDF</span>'
-          : '<i class="fa-solid fa-file-export me-1" aria-hidden="true"></i><span>Generar archivo</span>';
+        : format === 'qr'
+          ? '<i class="fa-solid fa-qrcode me-1" aria-hidden="true"></i><span>Generar etiquetas QR</span>'
+          : format === 'pdf'
+            ? '<i class="fa-solid fa-file-pdf me-1" aria-hidden="true"></i><span>Generar PDF</span>'
+            : '<i class="fa-solid fa-file-export me-1" aria-hidden="true"></i><span>Generar archivo</span>';
     };
     const restoreSubmitButton = () => {
       if (!submitButton || reportRequestActive) return;
@@ -217,30 +315,55 @@
     };
     const showReportMessage = (message, type = 'error') => {
       if (window.toastr && typeof window.toastr[type] === 'function') {
-        window.toastr[type](message);
+        window.toastr[type](message, type === 'success' ? 'Exportación completada' : 'No fue posible generar el archivo', { closeButton: true, timeOut: 8000, extendedTimeOut: 3000, progressBar: true });
         return;
       }
       const generalError = exportForm.querySelector('[data-report-error-general]');
       if (!generalError) return;
-      generalError.textContent = message;
+      generalError.replaceChildren();
+      const messageText = document.createElement('span');
+      messageText.textContent = message;
+      const closeButton = document.createElement('button');
+      closeButton.type = 'button';
+      closeButton.className = 'btn-close';
+      closeButton.setAttribute('aria-label', 'Cerrar notificación');
+      closeButton.addEventListener('click', () => generalError.classList.add('d-none'));
+      generalError.append(messageText, closeButton);
       generalError.classList.toggle('alert-success', type === 'success');
       generalError.classList.toggle('alert-danger', type !== 'success');
       generalError.classList.remove('d-none');
     };
     exportModal?.addEventListener('shown.bs.modal', restoreSubmitButton);
-    exportModal?.addEventListener('hidden.bs.modal', () => { if (formatSelect) formatSelect.value = ''; restoreSubmitButton(); });
-    formatSelect?.addEventListener('change', updateSubmitButton);
+    exportModal?.addEventListener('hidden.bs.modal', () => { if (formatSelect) formatSelect.value = ''; restoreSubmitButton(); updateSummary(); });
+    formatSelect?.addEventListener('change', () => {
+      updateSubmitButton();
+      updateSummary();
+    });
+    typeSelect?.addEventListener('change', updateSubmitButton);
     updateSubmitButton();
+    const validateReportDates = (showMessage = true) => {
+      const dateFrom = exportForm.querySelector('[data-report-date-from]')?.value || '';
+      const dateTo = exportForm.querySelector('[data-report-date-to]')?.value || '';
+      const valid = !(dateFrom && dateTo && dateFrom > dateTo);
+      const generalError = exportForm.querySelector('[data-report-error-general]');
+      if (!valid && showMessage && generalError) {
+        generalError.textContent = 'La fecha inicial no puede ser posterior a la fecha final.';
+        generalError.classList.remove('d-none');
+      }
+      if (valid && generalError?.textContent === 'La fecha inicial no puede ser posterior a la fecha final.') generalError.classList.add('d-none');
+      return valid;
+    };
+    exportForm.querySelectorAll('[data-report-date-from], [data-report-date-to]').forEach(input => input.addEventListener('change', () => validateReportDates(true)));
     description?.addEventListener('keydown', event => { if (event.key === 'Escape') window.bootstrap?.Tooltip?.getInstance(description)?.hide(); });
     exportForm.addEventListener('submit', async event => {
       event.preventDefault();
       if (reportRequestActive) return;
       const type = typeSelect?.value || 'general'; const format = formatSelect?.value || ''; const hidden = exportForm.querySelector(`[data-report-id="${type}"]`); const error = exportForm.querySelector(`[data-report-error="${type}"]`); const generalError = exportForm.querySelector('[data-report-error-general]');
       generalError?.classList.add('d-none'); if (error) error.textContent = '';
-      if (!format) { if (generalError) { generalError.textContent = 'Selecciona PDF o Excel antes de generar el archivo.'; generalError.classList.remove('d-none'); } return; }
+      if (!format) { if (generalError) { generalError.textContent = 'Selecciona PDF, Excel o etiquetas QR antes de generar el archivo.'; generalError.classList.remove('d-none'); } return; }
       const dateFrom = exportForm.querySelector('[data-report-date-from]')?.value || '';
       const dateTo = exportForm.querySelector('[data-report-date-to]')?.value || '';
-      if (dateFrom && dateTo && dateFrom > dateTo) { if (generalError) { generalError.textContent = 'La fecha inicial no puede ser posterior a la fecha final.'; generalError.classList.remove('d-none'); } return; }
+      if (!validateReportDates(true)) return;
       const tipoValido = type !== 'tipo' || Boolean(
         exportForm.querySelector('[data-report-id="tipo"]')?.value
         || exportForm.querySelector('[data-report-id="grupo"]')?.value
@@ -250,7 +373,7 @@
       if (type === 'tipo' && !tipoValido) { if (error) error.textContent = 'Selecciona un activo específico, grupo o activo genérico válido.'; return; }
 
       reportRequestActive = true;
-      if (submitButton) { submitButton.disabled = true; submitButton.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-1" aria-hidden="true"></i><span>Generando ${format === 'excel' ? 'Excel' : 'PDF'}...</span>`; }
+      if (submitButton) { submitButton.disabled = true; submitButton.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-1" aria-hidden="true"></i><span>Generando ${format === 'excel' ? 'Excel' : format === 'qr' ? 'etiquetas QR' : 'PDF'}...</span>`; }
       try {
         const params = new URLSearchParams(new FormData(exportForm));
         const reportUrl = new URL(exportForm.action, window.location.href);
@@ -262,7 +385,7 @@
         });
         const contentType = (response.headers.get('content-type') || '').toLowerCase();
         if (!response.ok || contentType.includes('text/html')) {
-          let message = `No fue posible generar ${format === 'excel' ? 'el archivo Excel' : 'el PDF'}. Inténtalo nuevamente.`;
+          let message = `No fue posible generar ${format === 'excel' ? 'el archivo Excel' : format === 'qr' ? 'las etiquetas QR' : 'el PDF'}. Inténtalo nuevamente.`;
           if (contentType.includes('application/json')) {
             const payload = await response.json().catch(() => ({}));
             message = payload.message || message;
@@ -282,9 +405,9 @@
         download.href = objectUrl; download.download = filename; download.rel = 'noopener';
         document.body.append(download); download.click(); download.remove();
         window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-        showReportMessage(`${format === 'excel' ? 'Excel' : 'PDF'} generado correctamente.`, 'success');
+        showReportMessage(generationMessage(), 'success');
       } catch (requestError) {
-        if (requestError.name !== 'AbortError') showReportMessage(requestError.message || `No fue posible generar ${format === 'excel' ? 'el archivo Excel' : 'el PDF'}. Inténtalo nuevamente.`);
+        if (requestError.name !== 'AbortError') showReportMessage(requestError.message || `No fue posible generar ${format === 'excel' ? 'el archivo Excel' : format === 'qr' ? 'las etiquetas QR' : 'el PDF'}. Inténtalo nuevamente.`);
       } finally {
         reportRequestActive = false;
         restoreSubmitButton();
@@ -578,6 +701,8 @@
     const element = document.createElement('input');
     element.className = 'form-control form-control-sm';
     element.value = value || '';
+    const labels = { marca: 'Marca', modelo: 'Modelo', numero_serie: 'Número de serie', numero_inventario: 'Inventario o clave interna CI' };
+    element.setAttribute('aria-label', `${labels[field] || field} del componente ${items[index].tipo_componente}`);
     if (listName) element.setAttribute('list', listName);
     element.addEventListener('input', () => { items[index][field] = element.value; });
     return element;

@@ -1,12 +1,13 @@
 {% include 'includes/admin/inventory-top.twig' %}
-{% set moduleIcons = {'Inicio': 'fa-solid fa-house', 'Bienes': 'fa-solid fa-boxes-stacked', 'Catálogos': 'fa-solid fa-list-check', 'Resguardos': 'fa-solid fa-file-signature', 'Traspasos': 'fa-solid fa-right-left', 'Movimientos': 'fa-solid fa-arrow-right-arrow-left', 'Documentos': 'fa-solid fa-file-pdf', 'Reportes': 'fa-solid fa-chart-column', 'Administración': 'fa-solid fa-user-shield', 'Permisos sin sección asociada': 'fa-solid fa-ellipsis'} %}
+{% set moduleIcons = {'Inicio': 'fa-solid fa-house', 'Inventario': 'fa-solid fa-boxes-stacked', 'Documentos y traspasos': 'fa-solid fa-folder-open', 'Catálogos': 'fa-solid fa-list-check', 'Administración': 'fa-solid fa-user-shield', 'Permisos sin sección asociada': 'fa-solid fa-ellipsis'} %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"><div><h1 class="h3 mb-0 bi-title">Roles y permisos</h1></div>{% if can_update_permissions %}<button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#roleCreateModal"><i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Agregar rol</button>{% endif %}</div>
 <div class="small mb-3" id="matrixFeedback" role="status" aria-live="polite"></div>
 <section class="card shadow-sm border-0 bi-permission-matrix"><div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h2 class="h6 mb-0 bi-title">Matriz de módulos y acciones</h2><div class="bi-permission-legend" aria-label="Leyenda de permisos"><span><i class="bi-permission-legend__dot is-on" aria-hidden="true"></i>Activo</span><span><i class="bi-permission-legend__dot is-off" aria-hidden="true"></i>Inactivo</span></div></div><div class="card-body p-0"><div class="table-responsive bi-permission-table-wrap"><table class="table table-hover align-middle mb-0" id="permissionsMatrix"><thead><tr><th scope="col" class="ps-3" style="min-width:320px">Módulo / acción</th>{% for role in matrix.roles %}<th scope="col" class="text-center" style="min-width:132px">{{ role.nombre }}</th>{% endfor %}</tr></thead><tbody>
 {% for sectionName, section in permission_groups %}
 <tr class="bi-permission-section"><th scope="rowgroup" colspan="{{ matrix.roles|length + 1 }}" class="ps-3 py-3"><i class="{{ moduleIcons[sectionName]|default('fa-solid fa-layer-group') }} me-2" aria-hidden="true"></i><span>{{ sectionName }}</span></th></tr>
 {% for permission in section.permission_rows %}
-<tr class="bi-permission-action"><th scope="row" class="ps-5 fw-medium">{{ permission.matriz_nombre|default(permission.nombre) }}<small class="d-block text-muted fw-normal">{{ permission.descripcion|default(permission.slug) }}</small></th>{% for role in matrix.roles %}{% set isAdministrator = role.is_global_admin|default(false) %}{% set permissionEnabled = permission.enabled_by_role[role.slug]|default(false) %}<td class="text-center"><label class="permission-switch-label m-0 py-2" title="{{ permissionEnabled ? 'Activo' : 'Inactivo' }}"><input class="matrix-permission" type="checkbox" role="switch" data-role="{{ role.slug }}" data-permission="{{ permission.permission_slugs|default([permission.slug])|join(',') }}" data-saved-value="{{ permissionEnabled ? '1' : '0' }}" data-csrf="{{ csrf }}" title="{{ permissionEnabled ? 'Activo' : 'Inactivo' }}" aria-label="{{ permission.matriz_nombre|default(permission.nombre) }} para {{ role.nombre }}: {{ permissionEnabled ? 'Activo' : 'Inactivo' }}" {{ permissionEnabled ? 'checked' : '' }} {{ isAdministrator ? 'disabled' : '' }}><span class="permission-switch-track" aria-hidden="true"></span><span class="visually-hidden">{{ permission.matriz_nombre|default(permission.nombre) }} para {{ role.nombre }}: {{ permissionEnabled ? 'Activo' : 'Inactivo' }}{% if isAdministrator %}; protegido por acceso total del rol{% endif %}</span></label><small class="matrix-cell-status small d-block" aria-live="polite">{% if isAdministrator %}<span class="visually-hidden">Permiso protegido por acceso total.</span>{% endif %}</small></td>{% endfor %}</tr>
+{% set isNavigation = permission.slug starts with 'menu-' %}
+<tr class="bi-permission-action {{ isNavigation ? 'bi-permission-action--navigation' : 'bi-permission-action--functional' }}"><th scope="row" class="ps-5 fw-medium">{{ permission.matriz_nombre|default(permission.nombre) }}<small class="d-block text-muted fw-normal">{{ permission.descripcion|default(permission.slug) }}</small></th>{% for role in matrix.roles %}{% set isAdministrator = role.is_global_admin|default(false) %}{% set permissionEnabled = permission.enabled_by_role[role.slug]|default(false) %}<td class="text-center"><label class="permission-switch-label m-0 py-2" title="{{ permissionEnabled ? 'Activo' : 'Inactivo' }}"><input class="matrix-permission" type="checkbox" role="switch" data-role="{{ role.slug }}" data-permission="{{ permission.permission_slugs|default([permission.slug])|join(',') }}" data-saved-value="{{ permissionEnabled ? '1' : '0' }}" data-csrf="{{ csrf }}" title="{{ permissionEnabled ? 'Activo' : 'Inactivo' }}" aria-label="{{ permission.matriz_nombre|default(permission.nombre) }} para {{ role.nombre }}: {{ permissionEnabled ? 'Activo' : 'Inactivo' }}" {{ permissionEnabled ? 'checked' : '' }} {{ isAdministrator ? 'disabled' : '' }}><span class="permission-switch-track" aria-hidden="true"></span><span class="visually-hidden">{{ permission.matriz_nombre|default(permission.nombre) }} para {{ role.nombre }}: {{ permissionEnabled ? 'Activo' : 'Inactivo' }}{% if isAdministrator %}; protegido por acceso total del rol{% endif %}</span></label><small class="matrix-cell-status small d-block" aria-live="polite">{% if isAdministrator %}<span class="visually-hidden">Permiso protegido por acceso total.</span>{% endif %}</small></td>{% endfor %}</tr>
 {% endfor %}{% endfor %}
 {% if not matrix.roles or not matrix.permissions %}<tr><td colspan="{{ matrix.roles|length + 1 }}" class="p-4 text-center text-muted">No hay roles o permisos configurados.</td></tr>{% endif %}
 </tbody></table></div></div></section>
@@ -14,7 +15,83 @@
 <script>
 (() => {
   const endpoint = '{{ get_base_url() }}admin/guardar_permisos_rol';
+  const versionEndpoint = '{{ get_base_url() }}admin/permisos_version';
   const feedback = document.getElementById('matrixFeedback');
+  let feedbackVersion = 0;
+  let permissionVersion = null;
+  let pollTimer = null;
+  let pollInFlight = false;
+
+  const updatePermissionTooltip = (checkbox, enabled) => {
+    const state = enabled ? 'Activo' : 'Inactivo';
+    const label = checkbox.closest('.permission-switch-label');
+    checkbox.title = state;
+    checkbox.setAttribute('data-bs-title', state);
+    if (label) {
+      label.title = state;
+      label.setAttribute('data-bs-title', state);
+      if (window.bootstrap?.Tooltip) {
+        const tooltip = window.bootstrap.Tooltip.getInstance(label);
+        if (tooltip) tooltip.setContent({ '.tooltip-inner': state });
+      }
+    }
+  };
+
+  const updateMatrixSwitch = (change, external = false) => {
+    document.querySelectorAll('.matrix-permission').forEach(checkbox => {
+      const permissions = (checkbox.dataset.permission || '').split(',').map(value => value.trim());
+      if (checkbox.dataset.role !== change.role || !permissions.includes(change.permission)) return;
+      const enabled = Boolean(change.enabled);
+      checkbox.checked = enabled;
+      checkbox.dataset.savedValue = enabled ? '1' : '0';
+      updatePermissionTooltip(checkbox, enabled);
+      const labelText = checkbox.getAttribute('aria-label') || '';
+      checkbox.setAttribute('aria-label', `${labelText.replace(/: (Activo|Inactivo)$/, '')}: ${enabled ? 'Activo' : 'Inactivo'}`);
+      if (external && !checkbox.disabled) {
+        const status = checkbox.closest('td')?.querySelector('.matrix-cell-status');
+        if (status) {
+          status.textContent = 'Actualizado';
+          status.className = 'matrix-cell-status small d-block text-success';
+          window.setTimeout(() => { if (status.textContent === 'Actualizado') status.textContent = ''; }, 1800);
+        }
+      }
+    });
+  };
+
+  const pollPermissionChanges = async () => {
+    if (document.hidden || pollInFlight) return;
+    pollInFlight = true;
+    try {
+      const url = new URL(versionEndpoint, window.location.href);
+      if (permissionVersion !== null) url.searchParams.set('since', String(permissionVersion));
+      const response = await fetch(url, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Bee-Tab-Token': window.Bee?.tabToken || '' }
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) return;
+      if (permissionVersion === null) {
+        permissionVersion = Number(result.version || 0);
+        return;
+      }
+      if (result.resync_required) {
+        window.location.reload();
+        return;
+      }
+      (Array.isArray(result.changes) ? result.changes : []).forEach(change => updateMatrixSwitch(change, true));
+      permissionVersion = Number(result.version || permissionVersion);
+    } catch (_) {
+      // La matriz conserva su estado local si un sondeo aislado no responde.
+    } finally {
+      pollInFlight = false;
+    }
+  };
+
+  const schedulePermissionPolling = () => {
+    window.clearTimeout(pollTimer);
+    if (!document.hidden) pollTimer = window.setTimeout(async () => { await pollPermissionChanges(); schedulePermissionPolling(); }, 3000);
+  };
   document.getElementById('permissionsMatrix').addEventListener('change', async event => {
     const checkbox = event.target.closest('.matrix-permission');
     if (!checkbox || checkbox.disabled) return;
@@ -33,17 +110,24 @@
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'No se pudo guardar el permiso.');
       checkbox.dataset.savedValue = checkbox.checked ? '1' : '0';
-      checkbox.title = checkbox.checked ? 'Activo' : 'Inactivo';
-      checkbox.closest('.permission-switch-label').title = checkbox.title;
+      updatePermissionTooltip(checkbox, checkbox.checked);
       checkbox.setAttribute('aria-label', `${checkbox.getAttribute('aria-label').replace(/: (Activo|Inactivo)$/, '')}: ${checkbox.checked ? 'Activo' : 'Inactivo'}`);
       status.textContent = '✓ Guardado';
       status.className = 'matrix-cell-status small d-block text-success';
-      feedback.textContent = result.message;
+      const successMessage = result.message || 'Permiso actualizado.';
+      const currentFeedbackVersion = ++feedbackVersion;
+      feedback.textContent = successMessage;
       feedback.className = 'small mb-3 text-success';
+      window.setTimeout(() => {
+        if (status.textContent === '✓ Guardado') status.textContent = '';
+        if (currentFeedbackVersion === feedbackVersion && feedback.textContent === successMessage) {
+          feedback.textContent = '';
+          feedback.className = 'small mb-3';
+        }
+      }, 1800);
     } catch (error) {
       checkbox.checked = previous === '1';
-      checkbox.title = checkbox.checked ? 'Activo' : 'Inactivo';
-      checkbox.closest('.permission-switch-label').title = checkbox.title;
+      updatePermissionTooltip(checkbox, checkbox.checked);
       checkbox.setAttribute('aria-label', `${checkbox.getAttribute('aria-label').replace(/: (Activo|Inactivo)$/, '')}: ${checkbox.checked ? 'Activo' : 'Inactivo'}`);
       status.textContent = error.message;
       status.className = 'matrix-cell-status small d-block text-danger';
@@ -51,6 +135,12 @@
       feedback.className = 'small mb-3 text-danger';
     } finally { checkbox.disabled = false; }
   });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) pollPermissionChanges();
+    schedulePermissionPolling();
+  });
+  pollPermissionChanges().finally(schedulePermissionPolling);
 
 })();
 </script>

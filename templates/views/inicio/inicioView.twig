@@ -76,7 +76,7 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
   <div><p class="text-uppercase small text-muted mb-1">Panel operativo</p><h1 class="h3 mb-0 bi-title">Inicio</h1></div>
   <div class="d-flex gap-2">
-    {% if inicio_can_create_goods %}<a class="btn bi-btn-primary bi-button-label" href="{{ get_base_url() }}bienes/registrar"><i class="fa-solid fa-plus" aria-hidden="true"></i>Agregar bien</a>{% endif %}
+{% if inicio_can_create_goods|default(false) %}<a class="btn bi-btn-primary bi-button-label" href="{{ get_base_url() }}bienes/registrar"><i class="fa-solid fa-plus" aria-hidden="true"></i>Agregar bien</a>{% endif %}
     {% if inicio_can_create_transfers %}<a class="btn btn-outline-secondary bi-button-label" href="{{ get_base_url() }}traspasos/crear"><i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>Crear traspaso</a>{% endif %}
   </div>
 </div>

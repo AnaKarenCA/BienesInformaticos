@@ -1,6 +1,8 @@
 <?php 
 
 class Controller {
+  /** Instancias de rol reutilizadas únicamente durante la petición actual. */
+  private static array $requestRoleManagers = [];
   /**
    * Tipo de controlador, puede ser regular para controladores con función general, ajax para el controlador de AJAX, y tipo
    * endpoint para puntos de acceso a la API autorizados, funcionan de manera diferente cada uno
@@ -108,12 +110,22 @@ class Controller {
     return $user;
   }
 
+  protected function roleManagerFor(?string $roleSlug): ?BeeRoleManager
+  {
+    $roleSlug = trim((string) $roleSlug);
+    if ($roleSlug === '') return null;
+    if (!isset(self::$requestRoleManagers[$roleSlug])) {
+      self::$requestRoleManagers[$roleSlug] = new BeeRoleManager($roleSlug);
+    }
+    return self::$requestRoleManagers[$roleSlug];
+  }
+
   /** Autorización Bee por rol y permisos, también aplicada a llamadas directas a rutas. */
   protected function requirePermission(string $permission): void
   {
     $user = $this->requireActiveAccount();
     try {
-      if ((new BeeRoleManager((string) ($user['rol'] ?? '')))->can($permission)) return;
+      if ($this->roleManagerFor($user['rol'] ?? null)?->can($permission)) return;
     } catch (Throwable $e) {
       // Un rol inexistente no concede acceso.
     }
@@ -127,10 +139,64 @@ class Controller {
     $user = $user ?? get_user();
     if (!is_array($user)) return false;
     try {
-      return (new BeeRoleManager((string) ($user['rol'] ?? '')))->can($permission);
+      return $this->roleManagerFor($user['rol'] ?? null)?->can($permission) ?? false;
     } catch (Throwable $e) {
       return false;
     }
+  }
+
+  /**
+   * Permite desplegar la navegación actual mientras se aplica la migración de
+   * permisos de menú; una vez creado el permiso, su valor revocado prevalece.
+   */
+  protected function hasNavigationPermission(string $navigationPermission, array $fallbackPermissions, ?array $user = null): bool
+  {
+    if ($this->hasPermission($navigationPermission, $user)) return true;
+    $exists = Model::query('SELECT id FROM bee_permisos WHERE slug = :slug LIMIT 1', ['slug' => $navigationPermission]) ?: [];
+    if ($exists) return false;
+    foreach ($fallbackPermissions as $fallbackPermission) if ($this->hasPermission($fallbackPermission, $user)) return true;
+    return false;
+  }
+
+  /**
+   * Agrega al contexto las capacidades compartidas por los módulos internos.
+   * Los controladores especializados pueden añadir permisos propios después.
+   */
+  protected function addInventoryContext(?array $user): void
+  {
+    $this->addToData('can_view_inicio_menu', $this->hasNavigationPermission('menu-inicio', ['inicio-consultar'], $user));
+    $this->addToData('can_view_inventory_menu', $this->hasNavigationPermission('menu-inventario', ['bienes-consultar'], $user));
+    $this->addToData('can_view_identify_menu', $this->hasNavigationPermission('menu-identificar-bien', ['bienes-consultar'], $user));
+    $this->addToData('can_view_documents_group', $this->hasNavigationPermission('menu-documentos-traspasos', ['resguardos-consultar', 'traspasos-consultar', 'documentos-consultar'], $user));
+    $this->addToData('can_create_goods', $this->hasPermission('bienes-crear', $user));
+    $this->addToData('can_view_goods', $this->hasPermission('bienes-consultar', $user));
+    $this->addToData('can_identify_goods', $this->hasPermission('bienes-consultar', $user));
+    $this->addToData('can_update_goods', $this->hasPermission('bienes-actualizar', $user));
+    $this->addToData('can_manage_goods', $this->hasPermission('bienes-crear', $user) || $this->hasPermission('bienes-actualizar', $user));
+    $this->addToData('can_activate_goods', $this->hasPermission('bienes-activar', $user));
+    $this->addToData('can_deactivate_goods', $this->hasPermission('bienes-desactivar', $user));
+    $this->addToData('can_inactivate_goods', $this->hasPermission('bienes-activar', $user) && $this->hasPermission('bienes-desactivar', $user));
+    $this->addToData('can_print_goods', $this->hasPermission('bienes-imprimir', $user));
+    $this->addToData('can_view_qr', $this->hasPermission('bienes-imprimir', $user));
+    $this->addToData('can_create_transfer', $this->hasPermission('traspasos-crear', $user));
+    $this->addToData('can_view_catalogs', $this->hasPermission('catalogos-consultar', $user));
+    $this->addToData('can_create_catalogs', $this->hasPermission('catalogos-crear', $user));
+    $this->addToData('can_update_catalogs', $this->hasPermission('catalogos-actualizar', $user));
+    $this->addToData('can_manage_catalogs', $this->hasPermission('catalogos-crear', $user) || $this->hasPermission('catalogos-actualizar', $user));
+    $this->addToData('can_activate_catalogs', $this->hasPermission('catalogos-activar', $user));
+    $this->addToData('can_deactivate_catalogs', $this->hasPermission('catalogos-desactivar', $user));
+    $this->addToData('can_inactivate_catalogs', $this->hasPermission('catalogos-activar', $user) && $this->hasPermission('catalogos-desactivar', $user));
+    $this->addToData('can_change_custody', $this->hasPermission('catalogos-actualizar', $user) && $this->hasPermission('catalogos-desactivar', $user));
+    $this->addToData('can_view_resguardos', $this->hasPermission('resguardos-consultar', $user));
+    $this->addToData('can_view_movements', $this->hasPermission('movimientos-consultar', $user));
+    $this->addToData('can_view_transfers', $this->hasPermission('traspasos-consultar', $user));
+    $this->addToData('can_access_documents', $this->hasPermission('documentos-consultar', $user));
+    $this->addToData('can_admin_users', ($user['rol'] ?? '') === 'admin' && $this->hasPermission('admin-access', $user));
+    $this->addToData('can_generate_documents', $this->hasPermission('documentos-generar', $user));
+    $this->addToData('can_export_reports', $this->hasPermission('reportes-exportar', $user));
+    $this->addToData('can_view_revisions', $this->hasPermission('revisiones-consultar', $user));
+    $this->addToData('can_register_revisions', $this->hasPermission('revisiones-registrar', $user));
+    $this->addToData('can_manage_review_campaigns', $this->hasPermission('revisiones-campanas-administrar', $user));
   }
 
   /** Solo usuarios cuyo rol Bee concede administración pueden gestionar cuentas/roles. */
@@ -138,7 +204,7 @@ class Controller {
   {
     $user = $this->requireActiveAccount();
     try {
-      if ((new BeeRoleManager((string) ($user['rol'] ?? '')))->can('admin-access')) return;
+      if (($user['rol'] ?? '') === 'admin' && $this->roleManagerFor($user['rol'] ?? null)?->can('admin-access')) return;
     } catch (Throwable $e) {
       // Un rol inexistente no concede acceso administrativo.
     }

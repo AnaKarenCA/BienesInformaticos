@@ -31,7 +31,10 @@ class bienesController extends InventoryController implements ControllerInterfac
     $this->renderInventory('index', [
       'bienes' => $bienes,
       'filtros' => $inventoryFilters,
-      'pagination' => $pagination
+      'pagination' => $pagination,
+      // Inventario debe renderizar esta acción con el estado actual del rol,
+      // no con una copia antigua del contexto general de navegación.
+      'can_create_goods' => $this->hasPermission('bienes-crear', $user)
     ]);
   }
 
@@ -195,7 +198,7 @@ class bienesController extends InventoryController implements ControllerInterfac
     $codigoQr = [];
     if ($this->hasPermission('bienes-imprimir')) try { $codigoQr = !empty($bien['clave_interna']) ? BienModel::codigoQr((int) $idBien) : []; }
     catch (Throwable $e) { $codigoQr = []; Flasher::error('No fue posible generar el código QR. Revisa la URL base configurada para este entorno.'); }
-    $this->renderInventory('detalle', ['bien' => $bien, 'codigo_qr' => $codigoQr, 'can_view_qr' => $this->hasPermission('bienes-imprimir')]);
+    $this->renderInventory('detalle', ['bien' => $bien, 'revision_resumen' => RevisionModel::resumenBien((int) $idBien), 'codigo_qr' => $codigoQr, 'can_view_qr' => $this->hasPermission('bienes-imprimir')]);
   }
 
   public function codigo_barra($id = null)

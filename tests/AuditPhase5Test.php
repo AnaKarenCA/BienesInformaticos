@@ -7,6 +7,7 @@ $root = dirname(__DIR__);
 $_SERVER['HTTP_HOST'] = 'localhost';
 $_SERVER['REQUEST_URI'] = '/BienesInformaticos1/tests/audit-phase5';
 require_once $root . '/app/vendor/autoload.php';
+require_once $root . '/app/classes/AuditLogger.php';
 require_once $root . '/app/config/bee_config.php';
 require_once $root . '/app/core/settings.php';
 require_once $root . '/app/functions/bee_core_functions.php';
@@ -16,8 +17,12 @@ Autoloader::init();
 $failures = [];
 $assert = static function (bool $ok, string $message) use (&$failures): void { if (!$ok) $failures[] = $message; };
 $source = (string) file_get_contents($root . '/app/models/TraspasoModel.php');
-foreach (['CREATE_TRANSFER', 'VALIDATE', 'REJECT_EVIDENCE', 'UPLOAD', 'REPLACE', 'COMPLETE'] as $action) {
-  $assert(str_contains($source, "'{$action}'"), "Acción Fase 5 ausente: {$action}.");
+// El sistema utiliza acciones específicas para distinguir documentos,
+// evidencias y validaciones. Los nombres históricos genéricos se conservan
+// en AuditLogger por compatibilidad, pero no son los que debe emitir el modelo.
+foreach (['CREATE_TRANSFER', 'VALIDATE_TRANSFER_DOCUMENT', 'REJECT_EVIDENCE', 'UPLOAD_DOCUMENT', 'REPLACE_DOCUMENT', 'COMPLETE'] as $action) {
+  $assert(str_contains($source, "'{$action}'"), "Acción Fase 5 ausente en TraspasoModel: {$action}.");
+  $assert(in_array($action, AuditLogger::actions(), true), "Acción Fase 5 ausente en AuditLogger: {$action}.");
 }
 $assert(str_contains($source, "private static function audit"), 'El modelo no centraliza la auditoría de traspasos.');
 $assert(str_contains((string) file_get_contents($root . '/app/classes/TraspasoDocumentService.php'), '$operationId'), 'La generación documental no enlaza operation_id.');
