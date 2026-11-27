@@ -1,0 +1,85 @@
+{% include 'includes/admin/inventory-top.twig' %}
+<link rel="stylesheet" href="{{ get_base_url() }}assets/css/documentos.css?v={{ get_asset_version() }}">
+
+<section class="document-center" data-document-center data-base-url="{{ get_base_url() }}" data-current-tab="{{ requested_tab }}">
+  <header class="document-center__header">
+    <div>
+      <h1 class="h3 bi-title mb-0">Centro documental</h1>
+    </div>
+  </header>
+
+  <nav class="document-center__tabs" aria-label="Secciones del centro documental">
+    <a class="{{ requested_tab == 'pendientes' ? 'is-active' : '' }}" href="{{ get_base_url() }}documentos/?tab=pendientes">Pendientes</a>
+    <a class="{{ requested_tab == 'archivo' ? 'is-active' : '' }}" href="{{ get_base_url() }}documentos/?tab=archivo">Archivo</a>
+  </nav>
+
+  {% if requested_tab == 'pendientes' %}
+  <section class="document-section-panel" aria-labelledby="pendientesTitulo" data-pending-filter="{{ pending_filter|default('ATENCION') }}">
+    <div class="document-evidence-filters" role="group" aria-label="Filtrar pendientes por estado">
+      <button type="button" class="{{ pending_filter|default('ATENCION') == 'ATENCION' ? 'is-active' : '' }}" data-evidence-filter="ATENCION" aria-pressed="{{ pending_filter|default('ATENCION') == 'ATENCION' ? 'true' : 'false' }}">Todos ({{ cola_total }})</button>
+      <button type="button" class="{{ pending_filter|default('ATENCION') == 'SIN_EVIDENCIA' ? 'is-active' : '' }}" data-evidence-filter="SIN_EVIDENCIA" aria-pressed="{{ pending_filter|default('ATENCION') == 'SIN_EVIDENCIA' ? 'true' : 'false' }}">Sin evidencia ({{ cola_sin_evidencia }})</button>
+      <button type="button" class="{{ pending_filter|default('ATENCION') == 'PENDIENTE' ? 'is-active' : '' }}" data-evidence-filter="PENDIENTE" aria-pressed="{{ pending_filter|default('ATENCION') == 'PENDIENTE' ? 'true' : 'false' }}">Pendientes de validación ({{ cola_pendientes }})</button>
+      <button type="button" class="{{ pending_filter|default('ATENCION') == 'RECHAZADO' ? 'is-active' : '' }}" data-evidence-filter="RECHAZADO" aria-pressed="{{ pending_filter|default('ATENCION') == 'RECHAZADO' ? 'true' : 'false' }}">Rechazados ({{ cola_rechazados + oficios_rechazados }})</button>
+      <button type="button" class="{{ pending_filter|default('ATENCION') == 'VALIDACION' ? 'is-active' : '' }}" data-evidence-filter="VALIDACION" aria-pressed="{{ pending_filter|default('ATENCION') == 'VALIDACION' ? 'true' : 'false' }}">Oficios por validar ({{ cola_validacion }})</button>
+    </div>
+    {% if finalizacion_pendientes|default([])|length %}<aside class="alert alert-warning mt-3 mb-3" role="status"><strong>Traspasos pendientes de finalización ({{ finalizacion_pendientes|length }})</strong><span class="d-block">La documentación obligatoria está validada, pero el expediente todavía requiere ejecutar la transferencia patrimonial.</span><ul class="mb-0 mt-2">{% for pending in finalizacion_pendientes %}<li><a href="{{ get_base_url() }}traspasos/detalle/{{ pending.id_traspaso }}#documentos-expediente">{{ pending.folio }}</a>{% if pending.bienes|length %} · {{ pending.bienes|join(', ') }}{% endif %}</li>{% endfor %}</ul></aside>{% endif %}
+    <div class="document-center__table-wrap document-pending-table-wrap" tabindex="0" role="region" aria-label="Tabla de pendientes documentales"><table class="document-center__table document-pending-table"><thead><tr><th>Expediente</th><th>Responsable</th><th>Documento</th><th>Bien</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead><tbody>
+      {% for evidence in pending_evidencias|default([]) %}
+      <tr data-evidence-row data-evidence-kind="{{ evidence.queue_kind|default('EVIDENCIA') }}" data-evidence-state="{{ evidence.evidence_state }}">
+        <td><a href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#{{ evidence.context_anchor }}">{{ evidence.folio }}</a></td>
+        <td>{% if evidence.responsable_nombre %}<strong>{{ evidence.responsable_nombre }}</strong>{% if evidence.responsable_username %}<small>Usuario: {{ evidence.responsable_username }}</small>{% endif %}{% else %}<span class="text-muted">Responsable no identificado</span>{% endif %}</td>
+        <td><strong>{{ evidence.tipo_documento|replace({'_':' '})|title }}</strong><small>{{ evidence.queue_kind|default('EVIDENCIA') == 'OFICIO' ? 'Oficio compartido del expediente' : 'Evidencia documental' }}</small></td>
+        <td>{% if evidence.bienes_asociados|default([])|length %}{% set bien_principal = evidence.bienes_asociados|first %}<strong>{{ bien_principal.nombre_bien|default('Bien sin nombre') }}</strong><small>Clave interna: {{ bien_principal.clave_interna|default('Sin registrar') }}</small><small>Inventario: {{ bien_principal.numero_inventario|default('Sin registrar') }}</small>{% if evidence.bienes_asociados|length > 1 %}<details class="document-pending-bien-more"><summary>+{{ (evidence.bienes_asociados|length) - 1 }} bienes</summary><ul>{% for bien_asociado in evidence.bienes_asociados|slice(1) %}<li><strong>{{ bien_asociado.nombre_bien|default('Bien sin nombre') }}</strong><small>Clave interna: {{ bien_asociado.clave_interna|default('Sin registrar') }} · Inventario: {{ bien_asociado.numero_inventario|default('Sin registrar') }}</small></li>{% endfor %}</ul></details>{% endif %}{% elseif evidence.clave_interna or evidence.nombre_bien %}<strong>{{ evidence.nombre_bien|default('Bien no identificado') }}</strong><small>Clave interna: {{ evidence.clave_interna|default('Sin registrar') }}</small><small>Inventario: {{ evidence.numero_inventario|default('Sin registrar') }}</small>{% else %}<span class="text-muted">Expediente compartido</span><small>Inventario: Sin registrar</small>{% endif %}</td>
+        <td><span class="document-status document-status--{{ evidence.evidence_state|lower|replace({'_':'-'}) }}">{{ evidence.display_state_label }}</span>{% if evidence.evidence_reason %}<small class="document-evidence-reason">{{ evidence.evidence_reason }}</small>{% endif %}</td>
+        <td class="document-pending-date">{% if evidence.evidence_date %}<span class="document-pending-date__day">{{ evidence.evidence_date|date('d/m/Y') }}</span><span class="document-pending-date__time">{{ evidence.evidence_date|date('H:i') }}</span>{% else %}—{% endif %}</td>
+        <td class="document-center__actions">
+          {% if evidence.queue_kind|default('EVIDENCIA') == 'OFICIO' %}<a class="btn btn-sm btn-outline-secondary bi-button-label" data-permission-action="traspasos-subir-documento" href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#autorizacion-externa"><span class="document-action-label">{{ evidence.evidence_state == 'RECHAZADO' and can_upload_documents ? 'Corregir oficio' : 'Ir al oficio' }}</span></a>
+          {% elseif evidence.evidence_state == 'SIN_EVIDENCIA' and (is_document_admin or evidence.es_responsable|default(false)) %}<a class="btn btn-sm btn-outline-primary bi-button-label" href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#{{ evidence.context_anchor }}"><span class="document-action-label">Subir evidencia</span></a>
+          {% elseif evidence.evidence_state == 'RECHAZADO' and is_document_admin %}<a class="btn btn-sm btn-outline-secondary bi-button-label" href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#{{ evidence.context_anchor }}"><span class="document-action-label">Revisar expediente</span></a>
+          {% elseif evidence.evidence_state == 'RECHAZADO' and evidence.es_responsable|default(false) %}<a class="btn btn-sm btn-outline-primary bi-button-label" href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#{{ evidence.context_anchor }}"><span class="document-action-label">Subir nueva evidencia</span></a>
+          {% elseif evidence.evidence_state == 'PENDIENTE' and is_document_admin %}<a class="btn btn-sm btn-outline-secondary bi-button-label" data-permission-action-any="traspasos-autorizar,traspasos-rechazar" href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#{{ evidence.context_anchor }}"><span class="document-action-label">Revisar</span></a>
+          {% elseif evidence.evidence_state == 'PENDIENTE' and evidence.es_responsable|default(false) %}<a class="btn btn-sm btn-outline-primary bi-button-label" href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#{{ evidence.context_anchor }}"><span class="document-action-label">Ver seguimiento</span></a>
+          {% elseif evidence.evidence_state == 'VALIDADO' and evidence.es_responsable|default(false) %}<a class="btn btn-sm btn-outline-primary bi-button-label" href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#{{ evidence.context_anchor }}"><span class="document-action-label">Ver seguimiento</span></a>
+          {% elseif can_view_transfers %}<a class="btn btn-sm btn-outline-secondary bi-button-label" href="{{ get_base_url() }}traspasos/detalle/{{ evidence.id_traspaso }}#{{ evidence.context_anchor }}"><span class="document-action-label">Ver expediente</span></a>{% else %}<span class="text-muted small">Sin permiso de acción</span>{% endif %}
+        </td>
+      </tr>
+      {% else %}<tr><td colspan="7" class="text-center text-muted py-5">No hay documentos u oficios pendientes.</td></tr>{% endfor %}
+    </tbody></table></div>
+    <div data-pending-pagination>{% include 'includes/components/record-pagination.twig' with {pagination: pending_pagination} %}</div>
+  </section>
+
+  {% elseif requested_tab == 'archivo' %}
+  <section class="document-section-panel document-archive-panel" aria-labelledby="archivoTitulo">
+    <form class="document-archive-filters" method="get" action="{{ get_base_url() }}documentos/" role="search">
+      <input type="hidden" name="tab" value="archivo">
+      <div class="document-archive-search"><label for="archiveSearch">Buscar</label><input id="archiveSearch" name="aq" type="search" value="{{ archive_filters.q }}" placeholder="Bien, CI-, inventario, serie, resguardante, unidad, TR-, oficio o documento"></div>
+      <fieldset class="document-situation-filter"><legend>Situación documental</legend><label><input type="checkbox" name="situacion[]" value="VIGENTE" {{ 'VIGENTE' in archive_filters.situaciones ? 'checked' : '' }}> <span>Vigente</span></label><label><input type="checkbox" name="situacion[]" value="PROCESO" {{ 'PROCESO' in archive_filters.situaciones ? 'checked' : '' }}> <span>En proceso</span></label><label><input type="checkbox" name="situacion[]" value="HISTORIAL" {{ 'HISTORIAL' in archive_filters.situaciones ? 'checked' : '' }}> <span>Con historial</span></label></fieldset>
+      <div class="document-filter-actions"><a class="btn btn-outline-secondary bi-button-label" href="{{ get_base_url() }}documentos/?tab=archivo"><span class="document-action-label">Limpiar filtros</span></a></div>
+    </form>
+
+    <div class="document-archive-workspace" data-archive-requested-bien="{{ archive_filters.id_bien|default('') }}">
+      <div class="document-archive-listing">
+        <div class="document-archive-table-wrap" tabindex="0" role="region" aria-label="Listado de bienes del Archivo documental"><table class="document-archive-table"><thead><tr><th>Identificación</th><th>Bien informático</th><th>Resguardo actual</th><th>Situación</th><th>Expedientes</th></tr></thead><tbody>
+      {% for bien in archive_bienes %}
+      <tr data-archive-row data-bien-id="{{ bien.id_bien }}" tabindex="0" role="button" aria-selected="false">
+        <td data-label="Identificación"><strong>{{ bien.clave_interna|default('Sin clave') }}</strong><small>Inventario: {{ bien.numero_inventario|default('Sin registrar') }}</small><small>Serie: {{ bien.numero_serie|default('Sin registrar') }}</small></td>
+        <td data-label="Bien informático"><strong>{{ bien.nombre_bien|default('Bien sin nombre') }}</strong>{% if bien.archive_match_reference|default('') %}<small class="document-archive-match">{{ bien.archive_match_reference }}</small>{% endif %}</td>
+        <td data-label="Resguardo actual">{% if bien.traspaso_activo|default(null) %}<div class="document-archive-transfer-current"><strong>Transferencia de</strong><span>{{ bien.traspaso_activo.origen_nombre|default('Origen no identificado') }}</span><strong>A</strong><span>{{ bien.traspaso_activo.destino_nombre|default('Destino no identificado') }}</span></div>{% else %}<strong>{{ bien.resguardante_nombre|default('Sin resguardante vigente') }}</strong><small>{{ bien.codigo_ua ? bien.codigo_ua ~ ' · ' : '' }}{{ bien.unidad_nombre|default('Sin unidad disponible') }}</small>{% endif %}</td>
+        <td data-label="Situación"><span class="document-status document-status--{{ bien.traspaso_activo|default(null) ? 'pendiente' : 'completo' }}">{{ bien.traspaso_activo|default(null) ? 'En proceso' : 'Vigente' }}</span></td>
+        <td data-label="Expedientes"><strong>{{ bien.expedientes_count|default(0) }} expedientes</strong><small>{{ bien.expedientes_actuales|default(0) }} actuales · {{ bien.expedientes_historicos|default(0) }} históricos</small></td></tr>
+      {% else %}<tr class="document-empty-row"><td colspan="5"><div class="document-empty-state">No se encontraron bienes con los filtros seleccionados.</div></td></tr>{% endfor %}
+    </tbody></table></div>
+        <div data-archive-pagination>{% include 'includes/components/record-pagination.twig' with {pagination: archive_pagination} %}</div>
+      </div>
+      <aside class="document-archive-history" data-archive-history aria-labelledby="archiveHistoryTitle">
+        <header class="document-archive-history__header"><h2 id="archiveHistoryTitle">Historial del bien</h2></header>
+        <div class="document-archive-history__body" data-archive-history-body><div class="document-empty-state">Selecciona un bien de la tabla para consultar sus expedientes.</div></div>
+      </aside>
+    </div>
+  </section>
+
+  {% endif %}
+</section>
+
+<script src="{{ get_base_url() }}assets/js/documentos.js?v={{ get_asset_version() }}"></script>
+{% include 'includes/admin/inventory-bottom.twig' %}

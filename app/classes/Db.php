@@ -12,6 +12,9 @@
 class Db
 {
   private static $instance = null; // Instancia para singleton
+  private static int $performanceQueryCount = 0;
+  private static float $performanceQueryTime = 0.0;
+  private static ?float $performanceStartedAt = null;
   private $link            = null;
   private $dsn;
   private $engine;
@@ -43,6 +46,31 @@ class Db
 		];
 
     return $this;    
+  }
+
+  public static function startPerformanceSample(): void
+  {
+    self::$performanceQueryCount = 0;
+    self::$performanceQueryTime = 0.0;
+    self::$performanceStartedAt = microtime(true);
+  }
+
+  public static function performanceMetrics(): array
+  {
+    return [
+      'query_count' => self::$performanceQueryCount,
+      'query_time_ms' => round(self::$performanceQueryTime * 1000, 3),
+      'elapsed_ms' => self::$performanceStartedAt === null
+        ? null
+        : round((microtime(true) - self::$performanceStartedAt) * 1000, 3),
+    ];
+  }
+
+  private static function recordPerformanceQuery(float $startedAt): void
+  {
+    if (self::$performanceStartedAt === null) return;
+    self::$performanceQueryCount++;
+    self::$performanceQueryTime += microtime(true) - $startedAt;
   }
 
   /**
@@ -88,6 +116,7 @@ class Db
    */
   public static function query(string $sql, array $params = [], array $options = [])
   {
+    $queryStartedAt = microtime(true);
     $id          = null;
     $last_id     = false;
     $transaction = isset($options['transaction']) ? ($options['transaction'] === true ? true : false) : true;
@@ -100,8 +129,10 @@ class Db
     $link  = self::connect();
     
     // Inicio de la transacción en caso de existir y estar abierta
+    $transaccionIniciadaAqui = false;
     if (($transaction === true || $start === true) && !$link->inTransaction()) {
       $link->beginTransaction();
+      $transaccionIniciadaAqui = true;
     }
 
     try {
@@ -117,8 +148,19 @@ class Db
       // SELECT | INSERT
       // SELECT * FROM usuarios;
       if(strpos($sql, 'SELECT') !== false) {
-        
-        return $query->rowCount() > 0 ? $query->fetchAll() : false; // no hay resultados
+        $rows = $query->rowCount() > 0 ? $query->fetchAll() : false;
+
+        // Una consulta de lectura puede haber iniciado la transacción implícita
+        // de este método. No la dejes abierta: de hacerlo, el INSERT posterior
+        // cree que participa en una transacción externa y queda sin confirmar al
+        // terminar la petición. Sólo cerramos la que inició esta invocación;
+        // nunca una transacción administrada por quien llamó al método.
+        if (($transaction === true || $commit === true) && $transaccionIniciadaAqui && $link->inTransaction()) {
+          $link->commit();
+        }
+
+        self::recordPerformanceQuery($queryStartedAt);
+        return $rows; // no hay resultados
   
       } elseif(strpos($sql, 'INSERT') !== false) {
   
@@ -128,20 +170,40 @@ class Db
       }
 
       // UPDATE | DELETE | ALTER TABLE | DROP TABLE | TRUNCATE | etc
-      if (($transaction === true || $commit === true) && $link->inTransaction()) {
+      if (($transaction === true || $commit === true) && $transaccionIniciadaAqui && $link->inTransaction()) {
         $link->commit();
       }
 
+      self::recordPerformanceQuery($queryStartedAt);
       return $id !== null && $last_id === true ? $id : true;
         
     } catch (Exception $e) {
+      self::recordPerformanceQuery($queryStartedAt);
+      if (stripos($e->getMessage(), 'HY093') !== false || stripos($e->getMessage(), 'Invalid parameter number') !== false) {
+        $safeSql = preg_replace('/\s+/', ' ', trim($sql));
+        $paramNames = implode(',', array_map(static fn($key) => (string) $key, array_keys($params)));
+        logger('DB HY093 diagnostic: SQL=' . $safeSql . ' PARAM_NAMES=' . $paramNames, 'error');
+      }
       if ($debug) {
         logger(sprintf('DB Error: %s', $e->getMessage()));
       }
 
       // Manejando errores en el query o la petición
-      if (($transaction === true || $rollback === true) && $link->inTransaction()) {
+      if (($transaction === true || $rollback === true) && $transaccionIniciadaAqui && $link->inTransaction()) {
         $link->rollBack();
+      }
+
+      // La carga de la sesión puede consultar la BD antes del controlador de perfil.
+      // En esa petición concreta, devolver el error técnico impediría mostrar la alerta genérica.
+      if (($_SERVER['HTTP_X_BI_PROFILE_PASSWORD_REQUEST'] ?? '') === '1' && ($_POST['section'] ?? '') === 'password') {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+          'success' => false,
+          'code' => 'system_error',
+          'message' => 'No se pudo cambiar la contraseña debido a un error del sistema.'
+        ]);
+        exit;
       }
 
       throw new PDOException($e->getMessage());

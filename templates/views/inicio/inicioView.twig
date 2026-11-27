@@ -1,0 +1,122 @@
+{% include 'includes/admin/inventory-top.twig' %}
+{% if inicio_is_admin_supervisor %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"><div><h1 class="h3 mb-0 bi-title">Inicio</h1></div></div>
+
+<section aria-labelledby="supervisionResumenTitulo" class="mb-4"><div class="row g-3">
+  {% if inicio_can_view_goods %}<div class="col-12 col-sm-6 col-xl-3"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}bienes/?activo=1"><div class="card-body d-flex align-items-center justify-content-between"><div><small>Bienes activos</small><h2>{{ inicio_summary.activos }}</h2></div><span class="bi-metric-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span></div></a></div>{% endif %}
+  {% if inicio_can_view_transfers %}<div class="col-12 col-sm-6 col-xl-3"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}traspasos?estado=PENDIENTE_VALIDACION"><div class="card-body d-flex align-items-center justify-content-between"><div><small>Traspasos por validar</small><h2>{{ inicio_transfer_summary.pendientes_validacion }}</h2></div><span class="bi-metric-icon" aria-hidden="true"><i class="fa-solid fa-file-circle-exclamation"></i></span></div></a></div>{% endif %}
+  {% if inicio_can_access_documents %}<div class="col-12 col-sm-6 col-xl-3"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}documentos/?pendiente_estado=PENDIENTE&pagina=1"><div class="card-body d-flex align-items-center justify-content-between"><div><small>Documentación pendiente</small><h2>{{ inicio_document_summary.pendientes_validacion }}</h2></div><span class="bi-metric-icon" aria-hidden="true"><i class="fa-solid fa-file-circle-question"></i></span></div></a></div>{% endif %}
+  {% if inicio_can_access_documents %}<div class="col-12 col-sm-6 col-xl-3"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}documentos/?pendiente_estado=VALIDACION&pagina=1"><div class="card-body d-flex align-items-center justify-content-between"><div><small>Oficios por validar</small><h2>{{ inicio_document_summary.oficios_pendientes }}</h2></div><span class="bi-metric-icon" aria-hidden="true"><i class="fa-solid fa-file-signature"></i></span></div></a></div>{% endif %}
+</div></section>
+
+{% if inicio_can_view_movements %}<section class="card shadow-sm border-0 bi-admin-movements" aria-labelledby="supervisionMovimientosTitulo"><div class="card-header bg-white"><h2 id="supervisionMovimientosTitulo" class="h5 mb-1 bi-title">Últimos 5 movimientos del inventario</h2></div><div class="inicio-admin-movimientos-scroll" tabindex="0" aria-label="Tabla de últimos movimientos; desplázate horizontalmente para ver todas las columnas"><table class="table table-hover mb-0"><thead><tr><th>Fecha y hora</th><th>Tipo de movimiento</th><th>Bien</th><th>Usuario responsable</th><th></th></tr></thead><tbody>{% for movement in inicio_recent_movements %}<tr><td data-label="Fecha y hora">{{ movement.fecha_movimiento ? movement.fecha_movimiento|date('d/m/Y H:i') : '—' }}</td><td data-label="Tipo de movimiento">{{ movement.tipo_label|default('Movimiento') }}</td><td data-label="Bien"><strong>{{ movement.clave_interna|default('—') }}</strong><small class="d-block">{{ movement.nombre_bien|default('Bien no identificado') }}</small></td><td data-label="Usuario responsable">{{ movement.usuario_vista|default('No identificado') }}</td><td data-label="Acción" class="text-end">{% if movement.detalle_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ movement.detalle_url }}">Ver detalle</a>{% else %}<span class="text-muted small">Sin detalle</span>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="text-muted">No hay movimientos recientes para mostrar.</td></tr>{% endfor %}</tbody></table></div><p class="inicio-admin-movimientos-hint" aria-hidden="true">Desliza horizontalmente para ver más columnas.</p></section>{% endif %}
+{% elseif inicio_is_capturista %}
+<div class="bi-capturista-home">
+<div class="bi-capturista-home__header d-flex flex-wrap align-items-center justify-content-between"><div><h1 class="h3 mb-0 bi-title">Inicio</h1></div></div>
+
+<section aria-labelledby="capturistaResumenTitulo" class="bi-capturista-home__summary"><h2 id="capturistaResumenTitulo" class="h5 bi-title">Resumen de mi actividad</h2><div class="row g-2">
+  {% if inicio_can_view_goods %}<div class="col-12 col-sm-6 col-xl-3"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}bienes?creado_por=me"><div class="card-body"><small>Mis bienes registrados</small><h2>{{ inicio_capturista_summary.mis_bienes }}</h2></div></a></div>{% endif %}
+  {% if inicio_can_access_documents %}<div class="col-12 col-sm-6 col-xl-3"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}documentos/?pendiente_estado=PENDIENTE&usuario_alcance=me&pagina=1"><div class="card-body"><small>Evidencias pendientes propias</small><h2>{{ inicio_capturista_summary.pendientes }}</h2></div></a></div><div class="col-12 col-sm-6 col-xl-3"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}documentos/?pendiente_estado=RECHAZADO&usuario_alcance=me&pagina=1"><div class="card-body"><small>Evidencias rechazadas propias</small><h2>{{ inicio_capturista_summary.rechazadas }}</h2></div></a></div>{% endif %}
+  {% if inicio_can_view_transfers %}<div class="col-12 col-sm-6 col-xl-3"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}traspasos"><div class="card-body"><small>Traspasos en proceso</small><h2>{{ inicio_capturista_summary.traspasos_proceso }}</h2></div></a></div>{% endif %}
+</div></section>
+
+<div class="bi-capturista-home__tables">
+  <div class="bi-capturista-home__documents">{% if inicio_can_access_documents %}
+    <section class="card shadow-sm border-0 bi-capturista-home__panel" aria-labelledby="capturistaDocumentosTitulo">
+      <div class="card-header bg-white bi-inicio-panel-header">
+        <h2 id="capturistaDocumentosTitulo" class="h5 bi-title">Seguimiento de mis documentos</h2>
+        <a class="btn btn-sm btn-outline-secondary bi-button-label" href="{{ get_base_url() }}documentos/?pendiente_estado=ATENCION&usuario_alcance=me&pagina=1" aria-label="Ver todos los pendientes"><i class="fa-solid fa-list-check" aria-hidden="true"></i>Ver todos los pendientes</a>
+      </div>
+      <div class="table-responsive"><table class="table table-hover mb-0 bi-capturista-documents"><thead><tr><th>Expediente / Bien</th><th>Documento</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+        {% for item in inicio_capturista_documents %}<tr><td data-label="Expediente / bien" class="bi-capturista-documents__record"><strong>{{ item.folio|default('—') }}</strong><small>{{ item.clave_interna|default('—') }}</small></td><td data-label="Documento">{{ item.tipo_label|default('Documento') }}</td><td data-label="Estado"><span class="bi-status-pill bi-status-pill--{{ item.estado|lower|replace({'_':'-'}) }}">{{ item.estado == 'RECHAZADO' ? 'Rechazada' : (item.estado == 'SIN_EVIDENCIA' ? 'Sin evidencia' : 'Pendiente de validación') }}</span></td><td data-label="Acción" class="bi-capturista-documents__action">{% if item.estado == 'SIN_EVIDENCIA' and inicio_can_upload_documents %}<a class="btn btn-sm btn-outline-secondary document-action-btn bi-capturista-action" href="{{ item.url }}" aria-label="Subir evidencia para {{ item.folio }}"><i class="fa-solid fa-upload" aria-hidden="true"></i>Subir evidencia</a>{% elseif item.estado == 'RECHAZADO' and inicio_can_upload_documents %}<a class="btn btn-sm btn-outline-secondary document-action-btn bi-capturista-action" href="{{ item.url }}" aria-label="Corregir evidencia de {{ item.folio }}"><i class="fa-solid fa-rotate" aria-hidden="true"></i>Corregir evidencia</a>{% else %}<a class="btn btn-sm btn-outline-secondary document-action-btn bi-capturista-action" href="{{ item.url }}" aria-label="Ver expediente {{ item.folio }}"><i class="fa-solid fa-folder-open" aria-hidden="true"></i>Ver expediente</a>{% endif %}</td></tr>{% else %}<tr><td colspan="4" class="text-muted">No hay pendientes documentales propios.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>{% endif %}
+  </div>
+
+  <div class="bi-capturista-home__activities"><section class="card shadow-sm border-0 bi-capturista-home__panel" aria-labelledby="capturistaActividadesTitulo">
+    <div class="card-header bg-white bi-inicio-panel-header"><h2 id="capturistaActividadesTitulo" class="h5 bi-title">Mis últimas 5 actividades</h2></div>
+    <div class="table-responsive"><table class="table table-hover mb-0 bi-capturista-activities"><thead><tr><th>Fecha y hora</th><th>Actividad / Referencia</th><th>Acción</th></tr></thead><tbody>
+      {% for activity in inicio_capturista_activities %}<tr><td data-label="Fecha y hora" class="bi-capturista-activities__date">{{ activity.fecha_local|date('d/m/Y H:i') }}</td><td data-label="Actividad / referencia" class="bi-capturista-activities__record"><strong>{{ activity.actividad }}</strong><small>{{ activity.referencia }}</small></td><td data-label="Acción" class="text-end">{% if activity.url %}<a class="btn btn-sm btn-outline-secondary document-action-btn bi-capturista-action" href="{{ activity.url }}" aria-label="Ver detalle de {{ activity.referencia }}"><i class="fa-solid fa-folder-open" aria-hidden="true"></i>Ver detalle</a>{% else %}<span class="text-muted small">Sin detalle</span>{% endif %}</td></tr>{% else %}<tr><td colspan="3" class="text-muted">No hay actividades propias para mostrar.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section></div>
+</div>
+</div>
+{% elseif inicio_is_consultor %}
+<div class="bi-consultor-home">
+  <header class="bi-consultor-home__header">
+    <h1 class="h3 mb-1 bi-title">Inicio</h1>
+    <p class="text-muted mb-0">Consulta general de bienes informáticos.</p>
+  </header>
+
+  <section aria-labelledby="consultorResumenTitulo" class="bi-consultor-home__summary">
+    <h2 id="consultorResumenTitulo" class="visually-hidden">Resumen del inventario</h2>
+    <div class="row g-2">
+      {% if inicio_can_view_goods %}<div class="col-12 col-sm-6 col-xl-4"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}bienes/?activo=1"><div class="card-body"><small>Bienes activos</small><h2>{{ inicio_consultor_summary.bienes_activos }}</h2><span class="small text-muted">Inventario vigente</span></div></a></div>{% endif %}
+      {% if inicio_can_view_custodies %}<div class="col-12 col-sm-6 col-xl-4"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}resguardos"><div class="card-body"><small>Resguardantes vigentes</small><h2>{{ inicio_consultor_summary.resguardantes_vigentes }}</h2><span class="small text-muted">Personas con bienes bajo custodia</span></div></a></div>{% endif %}
+      {% if inicio_can_view_goods %}<div class="col-12 col-sm-6 col-xl-4"><a class="card bi-metric-card h-100 text-decoration-none" href="{{ get_base_url() }}bienes/?activo=1"><div class="card-body"><small>Unidades administrativas</small><h2>{{ inicio_consultor_summary.unidades_activas }}</h2><span class="small text-muted">Con bienes activos</span></div></a></div>{% endif %}
+    </div>
+  </section>
+
+  {% if inicio_can_view_goods %}<section class="card shadow-sm border-0 bi-consultor-home__lookup" aria-labelledby="consultorConsultaTitulo">
+    <div class="card-header bg-white"><h2 id="consultorConsultaTitulo" class="h5 mb-0 bi-title">Consulta de bienes informáticos</h2></div>
+    <div class="card-body">
+      <form id="consultorBienesForm" class="bi-consultor-home__search" method="get" action="{{ get_base_url() }}inicio/buscar-bienes" data-detail-base="{{ get_base_url() }}bienes/detalle/" role="search">
+        <label class="visually-hidden" for="consultorBienesQuery">Buscar bien informático</label>
+        <div class="input-group"><input class="form-control" type="search" id="consultorBienesQuery" name="q" placeholder="Clave interna, inventario, serie o nombre del bien" autocomplete="off"><button class="btn btn-outline-secondary" type="submit">Buscar</button></div>
+        <small id="consultorBienesEstado" class="form-text text-muted" role="status" aria-live="polite">Se muestran cinco bienes activos recientes.</small>
+      </form>
+      <div class="table-responsive"><table class="table table-hover mb-0 bi-consultor-home__lookup-table"><thead><tr><th>Bien e identificadores</th><th>Resguardante actual</th><th>Unidad administrativa</th><th>Acción</th></tr></thead><tbody id="consultorBienesResultados">
+        {% for bien in inicio_consultor_bienes %}<tr><td data-label="Bien e identificadores" class="bi-consultor-home__asset"><strong class="bi-consultor-home__asset-name">{{ bien.nombre_bien|default('Bien no identificado')|title }}</strong><span class="bi-consultor-home__identifiers"><span><b>Clave</b> <code>{{ bien.clave_interna|default('—') }}</code></span><span><b>Inventario</b> {{ bien.numero_inventario|default('—') }}</span><span><b>Serie</b> {{ bien.numero_serie|default('—') }}</span></span></td><td data-label="Resguardante actual">{% if bien.resguardante_nombre %}<strong class="d-block">{{ bien.resguardante_csp|default('CSP no capturado') }}</strong><small>{{ bien.resguardante_nombre|title }}</small>{% else %}<span class="text-muted">Sin resguardo vigente</span>{% endif %}</td><td data-label="Unidad administrativa"><span title="{{ bien.unidad_nombre|default('Sin unidad')|e('html_attr') }}">{{ bien.unidad_nombre|default('Sin unidad')|title }}</span></td><td data-label="Acción" class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ get_base_url() }}bienes/detalle/{{ bien.id_bien }}"><i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Ver detalle</a></td></tr>{% else %}<tr><td colspan="4" class="text-muted">No hay bienes activos para mostrar.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </div>
+  </section>{% endif %}
+</div>
+{% if inicio_can_view_goods %}<script src="{{ get_base_url() }}assets/js/inicio-consultor.js?v={{ get_asset_version() }}"></script>{% endif %}
+{% else %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+  <div><p class="text-uppercase small text-muted mb-1">Panel operativo</p><h1 class="h3 mb-0 bi-title">Inicio</h1></div>
+  <div class="d-flex gap-2">
+{% if inicio_can_create_goods|default(false) %}<a class="btn bi-btn-primary bi-button-label" href="{{ get_base_url() }}bienes/registrar"><i class="fa-solid fa-plus" aria-hidden="true"></i>Agregar bien</a>{% endif %}
+    {% if inicio_can_create_transfers %}<a class="btn btn-outline-secondary bi-button-label" href="{{ get_base_url() }}traspasos/crear"><i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>Crear traspaso</a>{% endif %}
+  </div>
+</div>
+
+{% if inicio_can_view_goods %}
+<section aria-labelledby="inicioInventarioTitulo" class="mb-4">
+  <h2 id="inicioInventarioTitulo" class="h5 bi-title mb-3">Estado del inventario</h2>
+  <div class="row g-3">
+    {% for card in [
+      {'label':'Bienes activos','value':inicio_summary.activos,'icon':'fa-boxes-stacked','class':'primary'},
+      {'label':'Sin resguardante','value':inicio_summary.sin_resguardante,'icon':'fa-user-clock','class':'warning'},
+      {'label':'Con resguardante','value':inicio_summary.con_resguardante,'icon':'fa-user-shield','class':'success'},
+      {'label':'Bienes inactivos','value':inicio_summary.inactivos,'icon':'fa-box-archive','class':'secondary'}
+    ] %}
+      <div class="col-12 col-sm-6 col-xl-3"><article class="card bi-metric-card h-100"><div class="card-body d-flex align-items-center justify-content-between"><div><small>{{ card.label }}</small><h2>{{ card.value }}</h2></div><span class="bi-metric-icon" aria-hidden="true"><i class="fa-solid {{ card.icon }}"></i></span></div></article></div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if inicio_can_view_transfers %}
+<section aria-labelledby="inicioTraspasosTitulo" class="mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3"><h2 id="inicioTraspasosTitulo" class="h5 bi-title mb-0">Traspasos que requieren seguimiento</h2><a class="btn btn-sm btn-outline-secondary" href="{{ get_base_url() }}traspasos">Ver traspasos</a></div>
+  <div class="row g-3">
+    {% for card in [
+      {'label':'Pendientes de validación','value':inicio_transfer_summary.pendientes_validacion},
+      {'label':'Validados','value':inicio_transfer_summary.validados},
+      {'label':'Rechazados','value':inicio_transfer_summary.rechazados}
+    ] %}<div class="col-12 col-md-4"><article class="card h-100 shadow-sm border-0"><div class="card-body"><small class="text-muted">{{ card.label }}</small><div class="fs-3 fw-bold">{{ card.value }}</div></div></article></div>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if inicio_can_view_goods %}
+<section class="card shadow-sm border-0 mb-4" aria-labelledby="inicioRecientesTitulo"><div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2"><h2 id="inicioRecientesTitulo" class="h6 mb-0 bi-title">Bienes registrados recientemente</h2><a class="btn btn-sm btn-outline-secondary" href="{{ get_base_url() }}bienes">Ver inventario</a></div><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Clave interna</th><th>Bien</th><th>Unidad administrativa</th><th>Resguardante</th><th>Fecha de alta</th></tr></thead><tbody>{% for bien in inicio_recent_goods %}<tr><td><strong>{{ bien.clave_interna|default('—') }}</strong></td><td>{{ bien.nombre_bien|title }}</td><td>{{ bien.codigo_ua|default('Sin código') }} · {{ bien.unidad_nombre|default('Sin unidad') }}</td><td>{{ bien.resguardante_nombre|default('Sin resguardante vigente') }}</td><td>{{ bien.fecha_alta ? bien.fecha_alta|date('d/m/Y') : '—' }}</td></tr>{% else %}<tr><td colspan="5" class="text-muted">No hay bienes recientes para mostrar.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+
+<section class="row g-3" aria-label="Accesos rápidos">
+  {% if inicio_can_access_documents %}<div class="col-12 col-md-4"><a class="card h-100 shadow-sm border-0 text-decoration-none" href="{{ get_base_url() }}documentos"><div class="card-body"><h2 class="h6 bi-title">Centro documental</h2><p class="text-muted mb-0">Consulta pendientes, archivo y reportes.</p></div></a></div>{% endif %}
+  {% if inicio_can_view_goods %}<div class="col-12 col-md-4"><a class="card h-100 shadow-sm border-0 text-decoration-none" href="{{ get_base_url() }}identificar"><div class="card-body"><h2 class="h6 bi-title">Identificar bien</h2><p class="text-muted mb-0">Busca por clave, inventario, serie o código.</p></div></a></div>{% endif %}
+</section>
+{% endif %}
+{% include 'includes/admin/inventory-bottom.twig' %}

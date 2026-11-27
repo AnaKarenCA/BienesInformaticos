@@ -1,0 +1,84 @@
+.audit-heading{margin-bottom:1.25rem}.audit-panel{background:#fff;border:1px solid #e4e7ec;border-radius:.65rem;padding:1rem;margin-bottom:1rem}.audit-filters{display:grid;grid-template-columns:minmax(220px,2fr) minmax(160px,1fr) minmax(160px,1fr) minmax(17rem,auto);gap:.6rem;align-items:end}.audit-search{min-width:0}.audit-filter-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.6rem;min-width:0}.audit-filter-actions .btn.audit-filter-button{display:inline-flex!important;align-items:center;justify-content:center;width:auto!important;min-width:9.5rem!important;min-height:2.5rem!important;height:auto!important;padding:.45rem .75rem!important;overflow:visible!important;color:#161A1D!important;background:#E5E5E5!important;border:1px solid #B8B8B8!important;font-family:inherit!important;font-size:.875rem!important;font-weight:600!important;line-height:1.2!important;opacity:1!important;text-indent:0!important;visibility:visible!important;white-space:nowrap!important}.audit-filter-actions .audit-filter-button span{display:inline!important;width:auto!important;max-width:none!important;height:auto!important;margin:0!important;overflow:visible!important;color:inherit!important;font:inherit!important;line-height:inherit!important;opacity:1!important;text-indent:0!important;visibility:visible!important;white-space:nowrap!important}.audit-more{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:.6rem;padding-top:.75rem;border-top:1px solid #eef0f3}.audit-more label{display:block;font-size:.75rem;font-weight:600;color:#5d6672;margin-bottom:.25rem}.audit-table-card{overflow:hidden}.audit-table-wrap{overflow-x:auto}.audit-table{min-width:1120px}.audit-table th{font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;color:#687383;white-space:nowrap}.audit-table td{font-size:.85rem}.audit-notes{min-width:190px;max-width:280px}.audit-detail-btn{display:block;margin-top:.35rem;white-space:nowrap}.audit-action,.audit-result{display:inline-block;border-radius:999px;padding:.22rem .5rem;font-size:.75rem;font-weight:600;white-space:nowrap}.audit-action--login,.audit-action--validate{background:#e7f1ff;color:#1456a0}.audit-action--insert,.audit-action--create_transfer,.audit-action--activate,.audit-action--complete{background:#e6f5eb;color:#176b36}.audit-action--reject,.audit-action--reject_evidence,.audit-action--login_failed{background:#fde8e8;color:#9b1c1c}.audit-action--deactivate,.audit-action--logout{background:#eef0f3;color:#4d5663}.audit-action--change_permission{background:#fff4d6;color:#785300}.audit-result--success{color:#176b36}.audit-result--failed,.audit-result--denied{color:#9b1c1c}.audit-empty{padding:3rem 1.25rem;text-align:center}.audit-pagination{display:flex;justify-content:space-between;align-items:center;padding:1rem 1.25rem;font-size:.85rem;color:#687383}.audit-detail-meta dt{color:#687383;font-size:.78rem}.audit-json{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.78rem;max-height:180px;overflow:auto;margin:0}.audit-table-card:focus-within,.audit-panel:focus-within{border-color:#8a1c1c;box-shadow:0 0 0 .15rem rgba(138,28,28,.12)}
+.audit-user{display:flex;flex-direction:column;align-items:flex-start;gap:.08rem}.audit-user__name{line-height:1.2}.audit-user__id{color:#687383;font-size:.72rem;line-height:1.2}.audit-notes{white-space:pre-wrap;overflow-wrap:anywhere}.audit-table th{text-align:center}
+.audit-table{min-width:1500px}.audit-date{white-space:nowrap}.audit-date span{display:block}.audit-ip,.audit-mac{min-width:118px;color:#687383;font-size:.8rem;white-space:nowrap}.audit-notes{min-width:220px;max-width:300px}.audit-detail-btn{display:inline-flex!important;align-items:center;gap:.35rem;margin-top:0;white-space:nowrap}.audit-detail-btn .fa-right-left{display:inline-block!important}.audit-change-icon{font-size:1rem;line-height:1}
+.audit-table th:nth-child(4),.audit-table td:nth-child(4){width:8rem;min-width:7rem;max-width:9rem}.audit-table .audit-action{max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.2}
+.audit-table th:nth-child(9),.audit-table td:nth-child(9){width:15rem;min-width:12rem;max-width:17rem}.audit-table th:nth-child(10),.audit-table td:nth-child(10){width:11rem;min-width:8.5rem;max-width:12rem}.audit-table td:nth-child(10) .audit-detail-btn{min-width:8.5rem;justify-content:center}
+/* Tabla de auditoría compacta: sólo se ajusta esta tabla y no se oculta información. */
+.audit-table-wrap{min-width:0}
+.audit-table th,.audit-table td{padding:.5rem .4rem;font-size:.75rem;vertical-align:middle;overflow-wrap:anywhere}
+.audit-table th{font-size:.6875rem;font-weight:700;white-space:normal;line-height:1.15}
+.audit-table th:nth-child(1),.audit-table td:nth-child(1){width:4%}
+.audit-table th:nth-child(2),.audit-table td:nth-child(2){width:9%}
+.audit-table th:nth-child(3),.audit-table td:nth-child(3){width:10%}
+.audit-table th:nth-child(4),.audit-table td:nth-child(4){width:9%;min-width:0;max-width:none}
+.audit-table th:nth-child(5),.audit-table td:nth-child(5){width:10%}
+.audit-table th:nth-child(6),.audit-table td:nth-child(6){width:7%}
+.audit-table th:nth-child(7),.audit-table td:nth-child(7){width:9%}
+.audit-table th:nth-child(8),.audit-table td:nth-child(8){width:12%}
+.audit-table th:nth-child(9),.audit-table td:nth-child(9){width:16%;min-width:0;max-width:none}
+.audit-table th:nth-child(10),.audit-table td:nth-child(10){width:10%;min-width:0;max-width:none;padding-left:.35rem;padding-right:.35rem}
+.audit-table .audit-date,.audit-table .audit-ip,.audit-table .audit-mac{white-space:nowrap;overflow-wrap:normal}
+.audit-table .audit-notes{min-width:0;max-width:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.audit-table .audit-detail-btn{min-width:0;min-height:1.75rem;max-width:100%;width:auto;justify-content:center;white-space:nowrap;padding:3px 5px;gap:3px;font-size:.75rem;line-height:1.2;border-radius:.3rem}
+.audit-table .audit-action{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.audit-table .audit-detail-btn .fa-right-left{font-size:.75rem;flex:0 0 auto}
+.audit-table .audit-detail-btn:focus-visible{outline:2px solid #8a1c1c;outline-offset:2px}
+@media (min-width:1200px){.audit-table{width:100%;min-width:0;table-layout:fixed}.audit-table th,.audit-table td{word-break:normal}}
+@media (max-width:1199.98px){.audit-table{min-width:1180px}}
+@media (max-width:767.98px){.audit-table .audit-detail-btn{min-width:0;min-height:2.75rem;padding:.5rem .55rem;font-size:.75rem}}
+
+/* The comparison action is content-sized, not a full-width table control. */
+.audit-table td:nth-child(10){text-align:center}
+.audit-table td:nth-child(10) .audit-detail-btn{
+  display:inline-flex!important;
+  width:fit-content;
+  max-width:100%;
+  min-width:0;
+  min-height:1.75rem;
+  height:auto;
+  flex:0 0 auto;
+  flex-grow:0;
+  align-self:center;
+  margin:0;
+  vertical-align:middle;
+}
+
+@media (max-width:767.98px){
+  .audit-table td:nth-child(10) .audit-detail-btn{
+    min-height:2.75rem;
+    padding:.5rem .55rem;
+  }
+}
+@media (max-width:900px){.audit-filters{grid-template-columns:1fr 1fr}.audit-search,.audit-filter-actions{grid-column:1/-1}.audit-filter-actions{justify-content:flex-start}.audit-more{grid-template-columns:1fr 1fr}}
+@media (max-width:576px){.audit-filters,.audit-more{grid-template-columns:1fr}.audit-pagination{align-items:flex-start;gap:.75rem;flex-direction:column}}
+/* Botones compactos de auditoría: iconos sin fondos grises. */
+.audit-filter-actions .btn.audit-filter-button {
+  width: 2.5rem !important;
+  min-width: 2.5rem !important;
+  height: 2.5rem !important;
+  min-height: 2.5rem !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  color: #8A1C1C !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  font-size: 1.05rem !important;
+  line-height: 1 !important;
+  text-indent: 0 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+.audit-filter-actions .btn.audit-filter-button:hover,
+.audit-filter-actions .btn.audit-filter-button:focus-visible {
+  color: #6D0808 !important;
+  background: #FFF2F2 !important;
+  border-color: #E7BFC2 !important;
+}
+.audit-filter-actions .audit-filter-button i {
+  display: inline-block !important;
+  color: inherit !important;
+  font-size: inherit !important;
+  line-height: 1 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}

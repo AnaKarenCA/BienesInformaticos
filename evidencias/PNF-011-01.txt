@@ -1,0 +1,17 @@
+﻿C:\laragon\www\BienesInformaticos1\app\classes\AuditLogger.php:15:'LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'LOGIN_SESSION_CONFLICT', 'LOGIN_REPLACED', 'LOGIN_CANCELLED', 'SESSION_REVOKED', 'SESSION_REJECTED', 'PROFILE_SECURITY_FAILED', 'INSERT', 'UPDATE', 'ACTIVATE', 'DEACTIVATE',
+C:\laragon\www\BienesInformaticos1\app\classes\AuditLogger.php:42:'LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'LOGIN_SESSION_CONFLICT', 'LOGIN_REPLACED', 'LOGIN_CANCELLED', 'SESSION_REVOKED', 'SESSION_REJECTED', 'PROFILE_SECURITY_FAILED',
+C:\laragon\www\BienesInformaticos1\app\classes\Auth.php:135:session_destroy();
+C:\laragon\www\BienesInformaticos1\app\classes\Bee.php:350:UserSessionManager::revokeCurrent('central_session_validation_failed');
+C:\laragon\www\BienesInformaticos1\app\classes\BeeSession.php:190:public static function destroy_session()
+C:\laragon\www\BienesInformaticos1\app\classes\Controller.php:101:BeeSession::destroy_session();
+C:\laragon\www\BienesInformaticos1\app\classes\UserSessionManager.php:85:public static function revokeCurrent(string $reason = 'logout'): bool
+C:\laragon\www\BienesInformaticos1\app\classes\UserSessionManager.php:96:public static function revokeOtherSessions(int $userId, string $reason = 'security_change'): int
+C:\laragon\www\BienesInformaticos1\app\classes\UserSessionManager.php:115:public static function rebindCurrentSession(int $userId): bool
+C:\laragon\www\BienesInformaticos1\app\controllers\adminController.php:157:if (!session_regenerate_id(true)) throw new RuntimeException('No fue posible renovar la sesión de seguridad.');
+C:\laragon\www\BienesInformaticos1\app\controllers\adminController.php:160:$revokedSessions = UserSessionManager::revokeOtherSessions($userId, 'password_changed');
+C:\laragon\www\BienesInformaticos1\app\controllers\adminController.php:161:UserSessionManager::rebindCurrentSession($userId);
+C:\laragon\www\BienesInformaticos1\app\controllers\loginController.php:272:if (persistent_session()) UserSessionManager::revokeCurrent('identity_changed');
+C:\laragon\www\BienesInformaticos1\app\controllers\loginController.php:308:if (!session_regenerate_id(true)) throw new RuntimeException('No fue posible establecer una sesión segura.');
+C:\laragon\www\BienesInformaticos1\app\controllers\loginController.php:326:if ($replaced && $activation) $this->auditSafe(['accion' => 'SESSION_REVOKED', 'modulo' => 'autenticacion', 'tabla_seccion' => 'bee_user_sessions', 'id_registro' => (int) $activation['id'], 'observaciones' => 'Se revocaron sesiones anteriores de la cuenta durante el reemplazo.']);
+C:\laragon\www\BienesInformaticos1\app\controllers\logoutController.php:23:if (class_exists('UserSessionManager')) UserSessionManager::revokeCurrent('logout');
+C:\laragon\www\BienesInformaticos1\app\controllers\logoutController.php:24:BeeSession::destroy_session();

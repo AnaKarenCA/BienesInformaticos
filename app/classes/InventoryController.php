@@ -5,14 +5,17 @@ class InventoryController extends Controller
 {
   public function __construct()
   {
-    if (!Auth::validate()) {
-      Flasher::error('Debes iniciar sesión para consultar el inventario.');
-      Redirect::to('login');
-    }
     parent::__construct();
+    // Bee devuelve false cuando no existe sesión autenticada; normaliza ese
+    // valor al tipo aceptado por el contexto compartido.
+    $user = get_user();
+    $user = is_array($user) ? $user : null;
+    $this->addInventoryContext($user);
     $this->setEngine('twig');
     $this->addToData('csrf', (new Csrf())->get_token());
-    $this->addToData('current_user', get_user());
+    $this->addToData('active_tab_token', BeeTabSession::currentToken());
+    $currentUser = get_user();
+    $this->addToData('current_user', is_array($currentUser) ? $currentUser : null);
     $this->addToData('flash_html', Flasher::flash());
   }
 
@@ -23,26 +26,8 @@ class InventoryController extends Controller
     $this->render();
   }
 
-  protected function adminOnly(): void
-  {
-    $user = get_user();
-    if (($user['rol'] ?? 'inventario') !== 'admin') {
-      Flasher::error('No tienes autorización para administrar usuarios.');
-      Redirect::to('admin');
-    }
-  }
-
   protected function can(string $permission): void
   {
-    $user = get_user();
-    $role = $user['rol'] ?? 'inventario';
-    if ($role === 'admin') return;
-    try {
-      if ((new BeeRoleManager($role))->can($permission)) return;
-    } catch (Exception $e) {
-      // La migración crea el rol inventario; mientras tanto se limita a permisos básicos.
-    }
-    Flasher::error('No tienes permiso para realizar esta acción.');
-    Redirect::to('admin');
+    $this->requirePermission($permission);
   }
 }

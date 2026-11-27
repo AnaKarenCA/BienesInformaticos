@@ -39,7 +39,7 @@ class productoModel extends Model {
   {
     // Todos los registros
     $sql = sprintf('SELECT * FROM %s ORDER BY id DESC', self::$t1);
-    return PaginationHandler::paginate($sql);
+    return PaginationHandler::paginate($sql, [], RecordPagination::PER_PAGE, null, false, true, 7);
   }
 
   static function by_id(int $id)

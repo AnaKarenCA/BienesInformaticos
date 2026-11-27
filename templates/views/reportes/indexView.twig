@@ -1,0 +1,33 @@
+{% include 'includes/admin/inventory-top.twig' %}
+<link rel="stylesheet" href="{{ get_base_url() }}assets/css/reportes.css?v={{ get_asset_version() }}">
+
+<main class="reports-module" aria-labelledby="reportesTitulo">
+  <header class="reports-module__header">
+    <div>
+      <p class="reports-module__eyebrow">CONSULTA CENTRALIZADA</p>
+      <h1 class="h3 bi-title mb-1" id="reportesTitulo">Reportes</h1>
+      <p class="reports-module__description">Consulta y generación de reportes del sistema.</p>
+    </div>
+    <a class="btn btn-outline-secondary bi-button-label" href="{{ get_base_url() }}reportes/exportar_pdf{% if report_export_query %}?{{ report_export_query }}{% endif %}"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><span>Exportar PDF</span></a>
+  </header>
+
+  <section class="reports-panel" aria-labelledby="reportesFiltrosTitulo">
+    <div class="reports-panel__heading"><div><h2 id="reportesFiltrosTitulo">Inventario</h2><p>Selecciona el reporte y ajusta los filtros para consultar los bienes.</p></div></div>
+    <form class="reports-filters" method="get" action="{{ get_base_url() }}reportes" role="search">
+      <div><label for="reportType">Reporte</label><select id="reportType" name="reporte"><option value="general" {{ report_type == 'general' ? 'selected' : '' }}>Inventario general</option><option value="unidad" {{ report_type == 'unidad' ? 'selected' : '' }}>Por unidad administrativa</option><option value="resguardante" {{ report_type == 'resguardante' ? 'selected' : '' }}>Por resguardante</option><option value="tipo" {{ report_type == 'tipo' ? 'selected' : '' }}>Por tipo de activo</option><option value="estado" {{ report_type == 'estado' ? 'selected' : '' }}>Activos / inactivos</option><option value="sin_resguardante" {{ report_type == 'sin_resguardante' ? 'selected' : '' }}>Bienes sin resguardante</option></select></div>
+      <div class="reports-filters__search"><label for="reportSearch">Buscar</label><input id="reportSearch" name="rq" value="{{ report_filters.q|default('') }}" placeholder="Clave, inventario, serie, bien o resguardante"></div>
+      <div><label for="reportUnit">Unidad administrativa</label><select id="reportUnit" name="unidad"><option value="">Todas</option>{% for unit in report_catalogs.unidades %}<option value="{{ unit.id_unidad }}" {{ report_filters.unidad == unit.id_unidad ? 'selected' : '' }}>{{ unit.codigo_ua|default('Sin código') }} - {{ unit.nombre }}</option>{% endfor %}</select></div>
+      <div><label for="reportHolder">Resguardante</label><select id="reportHolder" name="resguardante"><option value="">Todos</option>{% for holder in report_catalogs.resguardantes %}<option value="{{ holder.id_resguardante }}" {{ report_filters.resguardante == holder.id_resguardante ? 'selected' : '' }}>{{ holder.csp|default('Sin CSP') }} - {{ holder.nombre_completo }}</option>{% endfor %}</select></div>
+      <div><label for="reportTypeAsset">Activo específico</label><select id="reportTypeAsset" name="tipo"><option value="">Todos</option>{% for type in report_catalogs.tipos %}<option value="{{ type.id }}" {{ report_filters.tipo == type.id ? 'selected' : '' }}>{{ type.nombre }} · {{ type.grupo_nombre }} · {{ type.generico_nombre }}</option>{% endfor %}</select></div>
+      <div><label for="reportState">Estado del bien</label><select id="reportState" name="estado"><option value="">Todos</option><option value="1" {{ report_filters.estado == '1' ? 'selected' : '' }}>Activos</option><option value="0" {{ report_filters.estado == '0' ? 'selected' : '' }}>Inactivos</option></select></div>
+      <div class="reports-filters__actions"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-filter" aria-hidden="true"></i>Actualizar vista</button><a class="btn btn-outline-secondary" href="{{ get_base_url() }}reportes">Limpiar</a></div>
+    </form>
+  </section>
+
+  <section class="reports-results" aria-labelledby="reportesResultadosTitulo">
+    <header class="reports-results__header"><div><h2 id="reportesResultadosTitulo">Resultados</h2><p>Mostrando {{ report_rows|length }} resultados.</p></div><div class="reports-summary"><span>Activos: <strong>{{ report_summary.activos }}</strong></span><span>Inactivos: <strong>{{ report_summary.inactivos }}</strong></span><span>Con resguardante: <strong>{{ report_summary.con_resguardante }}</strong></span><span>Sin resguardante: <strong>{{ report_summary.sin_resguardante }}</strong></span></div></header>
+    {% if report_rows %}<div class="reports-table-wrap" tabindex="0" role="region" aria-label="Resultados del reporte"><table class="reports-table"><thead><tr><th>Clave interna</th><th>Inventario</th><th>Bien</th><th>Tipo / clasificación</th><th>Marca / modelo</th><th>Serie</th><th>Unidad administrativa</th><th>Resguardante actual</th><th>Estado</th></tr></thead><tbody>{% for row in report_rows %}<tr><td>{{ row.clave_interna|default('—') }}</td><td>{{ row.numero_inventario|default('—') }}</td><td>{{ row.nombre_bien|default('—') }}</td><td>{{ row.activo_especifico_nombre|default('—') }}</td><td>{{ row.marca_nombre|default('—') }}{% if row.modelo_nombre %}<small>{{ row.modelo_nombre }}</small>{% endif %}</td><td>{{ row.numero_serie|default('—') }}</td><td>{{ row.codigo_ua|default('Sin código') }} - {{ row.unidad_nombre|default('Sin unidad') }}</td><td>{{ row.custodias_activas ? row.resguardante_csp ~ ' · ' ~ row.resguardante_nombre : 'Sin resguardante vigente' }}</td><td><span class="reports-status {{ row.activo ? 'reports-status--active' : 'reports-status--inactive' }}">{{ row.activo ? 'Activo' : 'Inactivo' }}</span></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="reports-empty">No se encontraron bienes con los criterios seleccionados.</div>{% endif %}
+  </section>
+</main>
+
+{% include 'includes/admin/inventory-bottom.twig' %}

@@ -2,6 +2,9 @@
 
 class BeeRoleManager extends Model
 {
+  /** Cache estrictamente acotado a la petición PHP actual. */
+  private static array $requestRoleCache = [];
+  private static ?array $requestRolesCache = null;
   /**
    * El nombre de la tabla que almacena los roles
    *
@@ -58,6 +61,12 @@ class BeeRoleManager extends Model
    */
   private $permissions               = [];
 
+  public static function clearRequestCache(): void
+  {
+    self::$requestRoleCache = [];
+    self::$requestRolesCache = null;
+  }
+
   function __construct(string $roleSlug = null)
   {
     if ($roleSlug !== null) {
@@ -85,7 +94,19 @@ class BeeRoleManager extends Model
    */
   private function loadRole()
   {
-    $result = parent::list($this->rolesTableName, ['slug' => $this->roleSlug], 1);
+    $cacheKey = (string) $this->roleSlug;
+    if (isset(self::$requestRoleCache[$cacheKey])) {
+      $cached = self::$requestRoleCache[$cacheKey];
+      $this->role = $cached['role'];
+      $this->roleId = $cached['role']['id'];
+      $this->roleName = $cached['role']['nombre'];
+      $this->roleSlug = $cached['role']['slug'];
+      $this->permissions = $cached['permissions'];
+      return;
+    }
+
+    $rows = parent::query('SELECT id, nombre, slug, creado FROM ' . $this->rolesTableName . ' WHERE slug = :slug LIMIT 1', ['slug' => $this->roleSlug]);
+    $result = $rows[0] ?? false;
 
     if ($result === false) {
       throw new Exception(sprintf('No existe el role "%s".', $this->roleSlug));
@@ -98,18 +119,16 @@ class BeeRoleManager extends Model
     $this->roleSlug = $result['slug'];
 
     // Existe el role, buscamos los permisos que tiene asignados
-    $sql = 
-    'SELECT
-      p.*
-    FROM
-      %s p
-    INNER JOIN %s rp ON rp.id_role = :id AND rp.id_permiso = p.id';
+    $sql = 'SELECT p.id, p.nombre, p.slug, p.descripcion, p.creado
+      FROM %s p
+      INNER JOIN %s rp ON rp.id_role = :id AND rp.id_permiso = p.id';
     $sql     = sprintf($sql, $this->permissionsTableName, $this->rolesPermissionsTableName);
     $results = parent::query($sql, ['id' => $this->roleId]);
 
-    $this->permissions = $result === false ? [] : $results;
+    $this->permissions = $results ?: [];
 
     $this->role['permisos'] = $this->permissions;
+    self::$requestRoleCache[$cacheKey] = ['role' => $this->role, 'permissions' => $this->permissions];
   }
 
   /**
@@ -133,6 +152,7 @@ class BeeRoleManager extends Model
       return false;
     }
 
+    self::clearRequestCache();
     $this->loadRole();
     return true;
   }
@@ -158,6 +178,7 @@ class BeeRoleManager extends Model
       return false;
     }
 
+    self::clearRequestCache();
     $this->loadRole();
     return true;
   }
@@ -169,8 +190,10 @@ class BeeRoleManager extends Model
    */
   function getRoles()
   {
-    $sql = 'SELECT * FROM %s ORDER BY id DESC';
-    return Model::query(sprintf($sql, $this->rolesTableName));
+    if (self::$requestRolesCache !== null) return self::$requestRolesCache;
+    $sql = 'SELECT id, nombre, slug, creado FROM %s ORDER BY id DESC';
+    self::$requestRolesCache = Model::query(sprintf($sql, $this->rolesTableName)) ?: [];
+    return self::$requestRolesCache;
   }
 
   /**
@@ -233,9 +256,6 @@ class BeeRoleManager extends Model
    */
   function can(string $permission)
   {
-    // Si el role es desarrollador asignado como "developer"
-    if (in_array($this->roleSlug, ['developer'])) return true;
-
     // Si el role tiene asignado acceso total de administrador sin necesidad de tener todos los permisos asignados
     if (in_array('admin-access', $this->formatPermissions())) return true;
 
@@ -272,6 +292,7 @@ class BeeRoleManager extends Model
       throw new Exception('Hubo un problema al crear el nuevo role.');
     }
 
+    self::clearRequestCache();
     return true; // Se agregó el role a la base de datos
   }
 
@@ -306,7 +327,7 @@ class BeeRoleManager extends Model
     }
 
     // Verificar que no exista ya un role con ese slug
-    $sql = 'SELECT * FROM %s WHERE id != :id AND slug = :slug';
+    $sql = 'SELECT id, nombre, slug FROM %s WHERE id != :id AND slug = :slug';
     if (Model::query(sprintf($sql, $this->rolesTableName), ['id' => $this->roleId, 'slug' => $this->roleSlug])) {
       throw new Exception(sprintf('Ya existe el role "%s".', $this->roleSlug));
     }
@@ -316,6 +337,7 @@ class BeeRoleManager extends Model
       throw new Exception('Hubo un problema al actualizar el role.');
     }
 
+    self::clearRequestCache();
     return true; // Se actualizó el role a la base de datos
   }
 
@@ -351,7 +373,9 @@ class BeeRoleManager extends Model
 
     $sql = sprintf($sql, $this->rolesTableName, $this->rolesPermissionsTableName);
 
-    return Model::query($sql, ['id' => $this->roleId]);
+    $result = Model::query($sql, ['id' => $this->roleId]);
+    self::clearRequestCache();
+    return $result;
   }
 
   /**
@@ -382,6 +406,7 @@ class BeeRoleManager extends Model
       throw new Exception('Hubo un problema al crear el nuevo permiso.');
     }
 
+    self::clearRequestCache();
     return true; // Se agregó el permiso a la base de datos
   }
 
@@ -412,6 +437,8 @@ class BeeRoleManager extends Model
 
     $sql = sprintf($sql, $this->permissionsTableName, $this->rolesPermissionsTableName);
 
-    return Model::query($sql, ['id' => $permission['id']]);
+    $result = Model::query($sql, ['id' => $permission['id']]);
+    self::clearRequestCache();
+    return $result;
   }
 }

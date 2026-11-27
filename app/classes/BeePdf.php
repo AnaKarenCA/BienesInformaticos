@@ -69,6 +69,9 @@ class BeePdf
 	 */
 	private $streamPdf   = false;
 
+	/** Inserta numeración real del canvas sólo cuando el reporte la solicita. */
+	private $pageNumbering = false;
+
 
 	public function __construct(string $content = null, bool $download = false, bool $save_to_file = false)
 	{
@@ -116,6 +119,19 @@ class BeePdf
 
 		// Render the HTML as PDF
 		$dompdf->render();
+
+		if ($this->pageNumbering === true) {
+			$font = $dompdf->getFontMetrics()->getFont('Arial', 'normal');
+			$canvas = $dompdf->getCanvas();
+			$canvas->page_text(
+				$canvas->get_width() - 92,
+				$canvas->get_height() - 24,
+				'PÁGINA {PAGE_NUM} DE {PAGE_COUNT}',
+				$font,
+				8,
+				[0, 0, 0]
+			);
+		}
 
 		// Guardar el contenido a un archivo en disco
 		if ($save_to_file === true) {
@@ -180,6 +196,12 @@ class BeePdf
 	function streamPdf(bool $stream)
 	{
 		$this->streamPdf = $stream;
+	}
+
+	/** Activa la numeración usando los marcadores PAGE_NUM/PAGE_COUNT de Dompdf. */
+	function setPageNumbering(bool $enabled = true)
+	{
+		$this->pageNumbering = $enabled;
 	}
 
 	/**

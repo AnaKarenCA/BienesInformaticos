@@ -1,0 +1,6 @@
+app\controllers\adminController.php:98:        if ($currentPassword === '' || !password_verify($currentPassword . AUTH_SALT, (string) ($user['password'] ?? ''))) {
+app\controllers\adminController.php:135:        if ($currentPassword === '' || $storedHash === '' || !password_verify($currentPassword . AUTH_SALT, $storedHash)) {
+app\controllers\adminController.php:153:        $newHash = password_hash($newPassword . AUTH_SALT, PASSWORD_BCRYPT);
+app\controllers\adminController.php:766:        'password' => password_hash($password . AUTH_SALT, PASSWORD_BCRYPT),
+app\controllers\loginController.php:228:        if ($usuario !== $user['username'] || !password_verify($password.AUTH_SALT, $user['password'])) {
+app\controllers\loginController.php:238:        if (!password_verify($password . AUTH_SALT, $user['password'])) {
